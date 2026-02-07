@@ -1,4 +1,5 @@
 export type LeadStatus = "new" | "qualified" | "contacted" | "closed" | "lost";
+export type InteractionType = "call" | "email" | "meeting" | "note" | "sms";
 
 export type Lead = {
   id: number;
@@ -21,6 +22,19 @@ export type LeadInput = {
   status?: LeadStatus;
   source?: string;
   notes?: string;
+};
+
+export type Interaction = {
+  id: number;
+  leadId: number;
+  type: InteractionType;
+  notes: string;
+  createdAt: string;
+};
+
+export type InteractionInput = {
+  type: InteractionType;
+  notes: string;
 };
 
 const statusValues: LeadStatus[] = [
@@ -73,3 +87,36 @@ export const normalizeLeadInput = (payload: unknown) => {
 };
 
 export const getDefaultStatus = (value?: LeadStatus) => value ?? "new";
+
+const interactionTypes: InteractionType[] = [
+  "call",
+  "email",
+  "meeting",
+  "note",
+  "sms"
+];
+
+export const normalizeInteractionInput = (payload: unknown) => {
+  if (!payload || typeof payload !== "object") {
+    return { error: "Invalid payload" };
+  }
+
+  const data = payload as Record<string, unknown>;
+  const typeValue = toOptionalString(data.type) as InteractionType | undefined;
+  const notes = toOptionalString(data.notes);
+
+  if (!typeValue || !interactionTypes.includes(typeValue)) {
+    return { error: "Invalid interaction type" };
+  }
+
+  if (!notes) {
+    return { error: "Notes are required" };
+  }
+
+  return {
+    value: {
+      type: typeValue,
+      notes
+    } satisfies InteractionInput
+  };
+};

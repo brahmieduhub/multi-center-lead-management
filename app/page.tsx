@@ -27,6 +27,21 @@ type LeadInput = {
   notes?: string;
 };
 
+type InteractionType = "call" | "email" | "meeting" | "note" | "sms";
+
+type Interaction = {
+  id: number;
+  leadId: number;
+  type: InteractionType;
+  notes: string;
+  createdAt: string;
+};
+
+type InteractionInput = {
+  type: InteractionType;
+  notes: string;
+};
+
 const emptyForm: LeadInput = {
   name: "",
   email: "",
@@ -45,6 +60,14 @@ const statusOptions: LeadStatus[] = [
   "lost"
 ];
 
+const interactionTypes: InteractionType[] = [
+  "call",
+  "email",
+  "meeting",
+  "note",
+  "sms"
+];
+
 export default function HomePage() {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [form, setForm] = useState<LeadInput>(emptyForm);
@@ -52,6 +75,12 @@ export default function HomePage() {
   const [loading, setLoading] = useState(false);
   const [storage, setStorage] = useState<string>("unknown");
   const [error, setError] = useState<string | null>(null);
+  const [interactions, setInteractions] = useState<Interaction[]>([]);
+  const [interactionForm, setInteractionForm] = useState<InteractionInput>({
+    type: "call",
+    notes: ""
+  });
+  const [interactionError, setInteractionError] = useState<string | null>(null);
 
   const totalLeads = useMemo(() => leads.length, [leads]);
 
@@ -70,6 +99,21 @@ export default function HomePage() {
       setError(err instanceof Error ? err.message : "Unknown error");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const loadInteractions = async (leadId: number) => {
+    try {
+      const response = await fetch(`/api/leads/${leadId}/interactions`);
+      if (!response.ok) {
+        throw new Error("Failed to load interactions");
+      }
+      const payload = await response.json();
+      setInteractions(payload.data ?? []);
+    } catch (err) {
+      setInteractionError(
+        err instanceof Error ? err.message : "Unknown error"
+      );
     }
   };
 
@@ -117,6 +161,8 @@ export default function HomePage() {
       source: lead.source ?? "",
       notes: lead.notes ?? ""
     });
+    setInteractionError(null);
+    loadInteractions(lead.id);
   };
 
   const handleDelete = async (id: number) => {
@@ -142,15 +188,83 @@ export default function HomePage() {
   const handleCancel = () => {
     setEditingId(null);
     setForm(emptyForm);
+    setInteractions([]);
+    setInteractionForm({ type: "call", notes: "" });
+    setInteractionError(null);
+  };
+
+  const handleAddInteraction = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!editingId) {
+      return;
+    }
+    setInteractionError(null);
+    try {
+      const response = await fetch(`/api/leads/${editingId}/interactions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(interactionForm)
+      });
+
+      if (!response.ok) {
+        const payload = await response.json();
+        throw new Error(payload?.error ?? "Failed to add interaction");
+      }
+
+      setInteractionForm({ type: interactionForm.type, notes: "" });
+      await loadInteractions(editingId);
+    } catch (err) {
+      setInteractionError(
+        err instanceof Error ? err.message : "Unknown error"
+      );
+    }
   };
 
   return (
     <div className="grid" style={{ gap: 24 }}>
       <div>
-        <h1>Lead CRM</h1>
+        <h1>LeadPilot</h1>
         <p className="muted">
-          Simple CRUD app running on {storage}. Total leads: {totalLeads}.
+          Lead workflow dashboard (storage: {storage}). Total leads:{" "}
+          {totalLeads}.
         </p>
+      </div>
+
+      <div className="card">
+        <div className="grid grid-2">
+          <div>
+            <h2 style={{ marginTop: 0 }}>Today's Focus</h2>
+            <div className="stat-card">
+              <div className="stat-circle">{Math.min(totalLeads, 40)}/40</div>
+              <div>
+                <strong>{totalLeads} Leads</strong>
+                <div className="muted">Tracked in pipeline</div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <h2 style={{ marginTop: 0 }}>Filter by Status</h2>
+            <div className="chip-row">
+              {statusOptions.map((status) => (
+                <button
+                  key={status}
+                  type="button"
+                  className={`chip active ${
+                    status === "new"
+                      ? "orange"
+                      : status === "qualified"
+                        ? "purple"
+                        : status === "contacted"
+                          ? "blue"
+                          : "gray"
+                  }`}
+                >
+                  {status.toUpperCase()}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
       </div>
 
       <div className="card">
@@ -244,6 +358,13 @@ export default function HomePage() {
             <button className="primary" disabled={loading} type="submit">
               {editingId ? "Save changes" : "Create lead"}
             </button>
+            {editingId && form.phone && (
+              <a href={`tel:${form.phone}`}>
+                <button className="blue" type="button">
+                  Tap to call
+                </button>
+              </a>
+            )}
             {editingId && (
               <button className="secondary" type="button" onClick={handleCancel}>
                 Cancel
@@ -253,6 +374,79 @@ export default function HomePage() {
           {error && <p className="muted">{error}</p>}
         </form>
       </div>
+
+      {editingId && (
+        <div className="card">
+          <h2 style={{ marginTop: 0 }}>Feedback & Notes</h2>
+          <form className="grid" onSubmit={handleAddInteraction}>
+            <div className="chip-row">
+              {interactionTypes.map((type) => (
+                <button
+                  key={type}
+                  type="button"
+                  className={`chip active ${
+                    type === "call"
+                      ? "orange"
+                      : type === "email"
+                        ? "blue"
+                        : type === "meeting"
+                          ? "purple"
+                          : "gray"
+                  }`}
+                  onClick={() =>
+                    setInteractionForm((prev) => ({ ...prev, type }))
+                  }
+                >
+                  {type.toUpperCase()}
+                </button>
+              ))}
+            </div>
+            <div>
+              <label>Interaction notes</label>
+              <textarea
+                value={interactionForm.notes}
+                onChange={(event) =>
+                  setInteractionForm((prev) => ({
+                    ...prev,
+                    notes: event.target.value
+                  }))
+                }
+                placeholder="Add call notes, next steps, or feedback..."
+              />
+            </div>
+            <div className="actions">
+              <button className="primary" type="submit">
+                Save Interaction
+              </button>
+              <button
+                className="secondary"
+                type="button"
+                onClick={() =>
+                  setInteractionForm((prev) => ({ ...prev, notes: "" }))
+                }
+              >
+                Clear
+              </button>
+            </div>
+            {interactionError && <p className="muted">{interactionError}</p>}
+          </form>
+
+          <div className="interaction-list">
+            {interactions.length === 0 && (
+              <div className="muted">No interactions yet.</div>
+            )}
+            {interactions.map((interaction) => (
+              <div className="interaction-item" key={interaction.id}>
+                <div className="interaction-meta">
+                  {interaction.type.toUpperCase()} •{" "}
+                  {new Date(interaction.createdAt).toLocaleString()}
+                </div>
+                <div>{interaction.notes}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="card">
         <div className="actions" style={{ justifyContent: "space-between" }}>

@@ -1,11 +1,19 @@
 import { Pool } from "@neondatabase/serverless";
-import { getDefaultStatus, type Lead, type LeadInput } from "./types";
+import {
+  getDefaultStatus,
+  type Interaction,
+  type InteractionInput,
+  type Lead,
+  type LeadInput
+} from "./types";
 
 type StorageMode = "postgres" | "memory";
 
 type MemoryStore = {
   leads: Lead[];
+  interactions: Interaction[];
   nextId: number;
+  nextInteractionId: number;
 };
 
 const getMemoryStore = (): MemoryStore => {
@@ -14,7 +22,12 @@ const getMemoryStore = (): MemoryStore => {
   };
 
   if (!globalRef.__leadStore) {
-    globalRef.__leadStore = { leads: [], nextId: 1 };
+    globalRef.__leadStore = {
+      leads: [],
+      interactions: [],
+      nextId: 1,
+      nextInteractionId: 1
+    };
   }
 
   return globalRef.__leadStore;
@@ -58,6 +71,16 @@ const ensureTable = async () => {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
   `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS lead_interactions (
+      id SERIAL PRIMARY KEY,
+      lead_id INTEGER NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+      type TEXT NOT NULL,
+      notes TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
 };
 
 const mapRow = (row: any): Lead => ({
@@ -71,6 +94,14 @@ const mapRow = (row: any): Lead => ({
   notes: row.notes ?? null,
   createdAt: row.created_at ? new Date(row.created_at).toISOString() : "",
   updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : ""
+});
+
+const mapInteractionRow = (row: any): Interaction => ({
+  id: Number(row.id),
+  leadId: Number(row.lead_id),
+  type: row.type,
+  notes: row.notes,
+  createdAt: row.created_at ? new Date(row.created_at).toISOString() : ""
 });
 
 export const getStorageMode = (): StorageMode =>
@@ -258,4 +289,65 @@ export const deleteLead = async (id: number): Promise<boolean> => {
     [id]
   );
   return (result.rowCount ?? 0) > 0;
+};
+
+export const listInteractions = async (
+  leadId: number
+): Promise<Interaction[]> => {
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    return store.interactions
+      .filter((interaction) => interaction.leadId === leadId)
+      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+  }
+
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) {
+    return [];
+  }
+  const result = await pool.query(
+    `
+    SELECT *
+    FROM lead_interactions
+    WHERE lead_id = $1
+    ORDER BY created_at DESC;
+  `,
+    [leadId]
+  );
+  return result.rows.map(mapInteractionRow);
+};
+
+export const addInteraction = async (
+  leadId: number,
+  input: InteractionInput
+): Promise<Interaction> => {
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    const now = new Date().toISOString();
+    const interaction: Interaction = {
+      id: store.nextInteractionId++,
+      leadId,
+      type: input.type,
+      notes: input.notes,
+      createdAt: now
+    };
+    store.interactions.unshift(interaction);
+    return interaction;
+  }
+
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) {
+    throw new Error("Database not configured");
+  }
+  const result = await pool.query(
+    `
+    INSERT INTO lead_interactions (lead_id, type, notes)
+    VALUES ($1, $2, $3)
+    RETURNING *;
+  `,
+    [leadId, input.type, input.notes]
+  );
+  return mapInteractionRow(result.rows[0]);
 };
