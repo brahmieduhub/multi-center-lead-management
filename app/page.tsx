@@ -113,6 +113,11 @@ export default function HomePage() {
     notes: ""
   });
   const [interactionError, setInteractionError] = useState<string | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [importResult, setImportResult] = useState<string | null>(null);
+  const [importAssignUserId, setImportAssignUserId] = useState<number | null>(
+    null
+  );
 
   const totalLeads = useMemo(() => leads.length, [leads]);
   const userMap = useMemo(() => {
@@ -358,6 +363,116 @@ export default function HomePage() {
   const handleUserCancel = () => {
     setEditingUserId(null);
     setUserForm({ name: "", email: "", role: "staff", password: "" });
+  };
+
+  const parseCsv = (text: string) => {
+    const rows: string[][] = [];
+    let current = "";
+    let inQuotes = false;
+    let row: string[] = [];
+
+    for (let i = 0; i < text.length; i += 1) {
+      const char = text[i];
+      const next = text[i + 1];
+
+      if (char === '"' && inQuotes && next === '"') {
+        current += '"';
+        i += 1;
+        continue;
+      }
+
+      if (char === '"') {
+        inQuotes = !inQuotes;
+        continue;
+      }
+
+      if (char === "," && !inQuotes) {
+        row.push(current);
+        current = "";
+        continue;
+      }
+
+      if ((char === "\n" || char === "\r") && !inQuotes) {
+        if (char === "\r" && next === "\n") {
+          i += 1;
+        }
+        row.push(current);
+        if (row.some((cell) => cell.trim().length > 0)) {
+          rows.push(row);
+        }
+        row = [];
+        current = "";
+        continue;
+      }
+
+      current += char;
+    }
+
+    if (current.length > 0 || row.length > 0) {
+      row.push(current);
+      if (row.some((cell) => cell.trim().length > 0)) {
+        rows.push(row);
+      }
+    }
+
+    return rows;
+  };
+
+  const handleImportFile = async (file: File | null) => {
+    if (!file || !currentUser) {
+      return;
+    }
+
+    setImportError(null);
+    setImportResult(null);
+
+    try {
+      const text = await file.text();
+      const rows = parseCsv(text);
+      if (rows.length < 2) {
+        throw new Error("CSV needs a header row and at least one data row.");
+      }
+
+      const headers = rows[0].map((header) => header.trim().toLowerCase());
+      const records = rows.slice(1).map((values) => {
+        const record: Record<string, string> = {};
+        headers.forEach((header, index) => {
+          record[header] = (values[index] ?? "").trim();
+        });
+        return record;
+      });
+
+      const mapped = records.map((record) => ({
+        name: record.name ?? "",
+        email: record.email || undefined,
+        company: record.company || undefined,
+        phone: record.phone || undefined,
+        status: (record.status || undefined) as LeadStatus | undefined,
+        source: record.source || undefined,
+        notes: record.notes || undefined,
+        assignedUserId: record.assigneduserid
+          ? Number(record.assigneduserid)
+          : importAssignUserId ?? null
+      }));
+
+      const response = await fetch("/api/leads/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rows: mapped })
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        throw new Error(payload?.error ?? "Import failed");
+      }
+
+      const errorCount = payload.errors?.length ?? 0;
+      setImportResult(
+        `Imported ${payload.created} leads.${errorCount ? ` ${errorCount} rows failed.` : ""}`
+      );
+      await loadLeads();
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : "Unknown error");
+    }
   };
 
   const handleAddInteraction = async (event: React.FormEvent) => {
@@ -886,6 +1001,47 @@ export default function HomePage() {
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {currentUser && (
+        <div className="card">
+          <h2 style={{ marginTop: 0 }}>Bulk import leads</h2>
+          <p className="muted">
+            Upload a CSV from Excel or Google Sheets. Columns supported:
+            <br />
+            <strong>
+              name, email, company, phone, status, source, notes,
+              assignedUserId
+            </strong>
+          </p>
+          {currentUser.role === "admin" && (
+            <div style={{ maxWidth: 320, marginBottom: 12 }}>
+              <label>Assign imported leads to</label>
+              <select
+                value={importAssignUserId ?? ""}
+                onChange={(event) =>
+                  setImportAssignUserId(
+                    event.target.value ? Number(event.target.value) : null
+                  )
+                }
+              >
+                <option value="">Use CSV assignedUserId</option>
+                {users.map((user) => (
+                  <option key={user.id} value={user.id}>
+                    {user.name} ({user.role})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          <input
+            type="file"
+            accept=".csv,text/csv"
+            onChange={(event) => handleImportFile(event.target.files?.[0] ?? null)}
+          />
+          {importResult && <p className="muted">{importResult}</p>}
+          {importError && <p className="muted">{importError}</p>}
         </div>
       )}
     </div>
