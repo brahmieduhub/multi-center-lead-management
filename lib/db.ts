@@ -257,5 +257,5 @@ export const deleteLead = async (id: number): Promise<boolean> => {
   `,
     [id]
   );
-  return result.rowCount > 0;
+  return (result.rowCount ?? 0) > 0;
 };
