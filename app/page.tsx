@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 type LeadStatus = "new" | "qualified" | "contacted" | "closed" | "lost";
+type UserRole = "admin" | "staff";
 
 type Lead = {
   id: number;
@@ -13,6 +14,7 @@ type Lead = {
   status: LeadStatus;
   source?: string | null;
   notes?: string | null;
+  assignedUserId?: number | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -25,6 +27,7 @@ type LeadInput = {
   status?: LeadStatus;
   source?: string;
   notes?: string;
+  assignedUserId?: number | null;
 };
 
 type InteractionType = "call" | "email" | "meeting" | "note" | "sms";
@@ -42,6 +45,21 @@ type InteractionInput = {
   notes: string;
 };
 
+type User = {
+  id: number;
+  name: string;
+  email: string;
+  role: UserRole;
+  createdAt: string;
+};
+
+type UserInput = {
+  name: string;
+  email: string;
+  role: UserRole;
+  password?: string;
+};
+
 const emptyForm: LeadInput = {
   name: "",
   email: "",
@@ -49,7 +67,8 @@ const emptyForm: LeadInput = {
   phone: "",
   status: "new",
   source: "",
-  notes: ""
+  notes: "",
+  assignedUserId: null
 };
 
 const statusOptions: LeadStatus[] = [
@@ -75,6 +94,19 @@ export default function HomePage() {
   const [loading, setLoading] = useState(false);
   const [storage, setStorage] = useState<string>("unknown");
   const [error, setError] = useState<string | null>(null);
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [loginForm, setLoginForm] = useState({ email: "", password: "" });
+  const [loginError, setLoginError] = useState<string | null>(null);
+  const [users, setUsers] = useState<User[]>([]);
+  const [userForm, setUserForm] = useState<UserInput>({
+    name: "",
+    email: "",
+    role: "staff",
+    password: ""
+  });
+  const [editingUserId, setEditingUserId] = useState<number | null>(null);
+  const [userError, setUserError] = useState<string | null>(null);
   const [interactions, setInteractions] = useState<Interaction[]>([]);
   const [interactionForm, setInteractionForm] = useState<InteractionInput>({
     type: "call",
@@ -83,8 +115,16 @@ export default function HomePage() {
   const [interactionError, setInteractionError] = useState<string | null>(null);
 
   const totalLeads = useMemo(() => leads.length, [leads]);
+  const userMap = useMemo(() => {
+    const map = new Map<number, User>();
+    users.forEach((user) => map.set(user.id, user));
+    return map;
+  }, [users]);
 
   const loadLeads = async () => {
+    if (!currentUser) {
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -99,6 +139,37 @@ export default function HomePage() {
       setError(err instanceof Error ? err.message : "Unknown error");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const loadUsers = async () => {
+    if (!currentUser || currentUser.role !== "admin") {
+      return;
+    }
+    try {
+      const response = await fetch("/api/users");
+      if (!response.ok) {
+        throw new Error("Failed to load users");
+      }
+      const payload = await response.json();
+      setUsers(payload.data ?? []);
+    } catch (err) {
+      setUserError(err instanceof Error ? err.message : "Unknown error");
+    }
+  };
+
+  const loadCurrentUser = async () => {
+    setAuthLoading(true);
+    try {
+      const response = await fetch("/api/auth/me");
+      if (!response.ok) {
+        setCurrentUser(null);
+        return;
+      }
+      const payload = await response.json();
+      setCurrentUser(payload.data ?? null);
+    } finally {
+      setAuthLoading(false);
     }
   };
 
@@ -118,8 +189,16 @@ export default function HomePage() {
   };
 
   useEffect(() => {
-    loadLeads();
+    loadCurrentUser();
   }, []);
+
+  useEffect(() => {
+    if (!currentUser) {
+      return;
+    }
+    loadLeads();
+    loadUsers();
+  }, [currentUser]);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -159,7 +238,8 @@ export default function HomePage() {
       phone: lead.phone ?? "",
       status: lead.status,
       source: lead.source ?? "",
-      notes: lead.notes ?? ""
+      notes: lead.notes ?? "",
+      assignedUserId: lead.assignedUserId ?? null
     });
     setInteractionError(null);
     loadInteractions(lead.id);
@@ -191,6 +271,93 @@ export default function HomePage() {
     setInteractions([]);
     setInteractionForm({ type: "call", notes: "" });
     setInteractionError(null);
+  };
+
+  const handleLogin = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setLoginError(null);
+    try {
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(loginForm)
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        throw new Error(payload?.error ?? "Login failed");
+      }
+      setCurrentUser(payload.data ?? null);
+      setLoginForm({ email: "", password: "" });
+    } catch (err) {
+      setLoginError(err instanceof Error ? err.message : "Unknown error");
+    }
+  };
+
+  const handleLogout = async () => {
+    await fetch("/api/auth/logout", { method: "POST" });
+    setCurrentUser(null);
+    setLeads([]);
+    setUsers([]);
+    setEditingId(null);
+  };
+
+  const handleUserSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setUserError(null);
+    try {
+      const endpoint = editingUserId
+        ? `/api/users/${editingUserId}`
+        : "/api/users";
+      const method = editingUserId ? "PUT" : "POST";
+      const payload = {
+        name: userForm.name,
+        email: userForm.email,
+        role: userForm.role,
+        password: userForm.password || undefined
+      };
+      const response = await fetch(endpoint, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const responsePayload = await response.json();
+      if (!response.ok) {
+        throw new Error(responsePayload?.error ?? "Failed to save user");
+      }
+      setUserForm({ name: "", email: "", role: "staff", password: "" });
+      setEditingUserId(null);
+      await loadUsers();
+    } catch (err) {
+      setUserError(err instanceof Error ? err.message : "Unknown error");
+    }
+  };
+
+  const handleUserEdit = (user: User) => {
+    setEditingUserId(user.id);
+    setUserForm({
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      password: ""
+    });
+  };
+
+  const handleUserDelete = async (id: number) => {
+    if (!confirm("Delete this user?")) {
+      return;
+    }
+    const response = await fetch(`/api/users/${id}`, { method: "DELETE" });
+    if (!response.ok) {
+      const payload = await response.json();
+      setUserError(payload?.error ?? "Failed to delete user");
+      return;
+    }
+    await loadUsers();
+  };
+
+  const handleUserCancel = () => {
+    setEditingUserId(null);
+    setUserForm({ name: "", email: "", role: "staff", password: "" });
   };
 
   const handleAddInteraction = async (event: React.FormEvent) => {
@@ -230,6 +397,73 @@ export default function HomePage() {
         </p>
       </div>
 
+      {authLoading ? (
+        <div className="card">Loading session...</div>
+      ) : !currentUser ? (
+        <div className="card">
+          <h2 style={{ marginTop: 0 }}>Sign in</h2>
+          <form className="grid" onSubmit={handleLogin}>
+            <div className="grid grid-2">
+              <div>
+                <label>Email</label>
+                <input
+                  type="email"
+                  value={loginForm.email}
+                  onChange={(event) =>
+                    setLoginForm((prev) => ({
+                      ...prev,
+                      email: event.target.value
+                    }))
+                  }
+                  required
+                />
+              </div>
+              <div>
+                <label>Password</label>
+                <input
+                  type="password"
+                  value={loginForm.password}
+                  onChange={(event) =>
+                    setLoginForm((prev) => ({
+                      ...prev,
+                      password: event.target.value
+                    }))
+                  }
+                  required
+                />
+              </div>
+            </div>
+            <div className="actions">
+              <button className="primary" type="submit">
+                Sign in
+              </button>
+            </div>
+            {loginError && <p className="muted">{loginError}</p>}
+          </form>
+        </div>
+      ) : (
+        <div className="card">
+          <div className="actions" style={{ justifyContent: "space-between" }}>
+            <div>
+              <strong>{currentUser.name}</strong>
+              <div className="muted">
+                {currentUser.email} • {currentUser.role.toUpperCase()}
+              </div>
+            </div>
+            <button className="secondary" type="button" onClick={handleLogout}>
+              Logout
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!currentUser && (
+        <div className="card muted">
+          Create the first user with the API at{" "}
+          <code>/api/users</code> to bootstrap an admin.
+        </div>
+      )}
+
       <div className="card">
         <div className="grid grid-2">
           <div>
@@ -267,7 +501,8 @@ export default function HomePage() {
         </div>
       </div>
 
-      <div className="card">
+      {currentUser && (
+        <div className="card">
         <h2 style={{ marginTop: 0 }}>
           {editingId ? "Edit lead" : "Add new lead"}
         </h2>
@@ -343,6 +578,29 @@ export default function HomePage() {
                 placeholder="Website form"
               />
             </div>
+            {currentUser.role === "admin" && (
+              <div>
+                <label>Assigned to</label>
+                <select
+                  value={form.assignedUserId ?? ""}
+                  onChange={(event) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      assignedUserId: event.target.value
+                        ? Number(event.target.value)
+                        : null
+                    }))
+                  }
+                >
+                  <option value="">Unassigned</option>
+                  {users.map((user) => (
+                    <option key={user.id} value={user.id}>
+                      {user.name} ({user.role})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
           <div>
             <label>Notes</label>
@@ -374,8 +632,9 @@ export default function HomePage() {
           {error && <p className="muted">{error}</p>}
         </form>
       </div>
+      )}
 
-      {editingId && (
+      {editingId && currentUser && (
         <div className="card">
           <h2 style={{ marginTop: 0 }}>Feedback & Notes</h2>
           <form className="grid" onSubmit={handleAddInteraction}>
@@ -493,20 +752,142 @@ export default function HomePage() {
                     >
                       Edit
                     </button>
-                    <button
-                      className="ghost"
-                      type="button"
-                      onClick={() => handleDelete(lead.id)}
-                    >
-                      Delete
-                    </button>
+                    {currentUser?.role === "admin" && (
+                      <button
+                        className="ghost"
+                        type="button"
+                        onClick={() => handleDelete(lead.id)}
+                      >
+                        Delete
+                      </button>
+                    )}
                   </div>
+                  {lead.assignedUserId && (
+                    <div className="muted">
+                      Assigned to {userMap.get(lead.assignedUserId)?.name ?? "—"}
+                    </div>
+                  )}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+
+      {currentUser?.role === "admin" && (
+        <div className="card">
+          <h2 style={{ marginTop: 0 }}>Users</h2>
+          <form className="grid" onSubmit={handleUserSubmit}>
+            <div className="grid grid-2">
+              <div>
+                <label>Name</label>
+                <input
+                  value={userForm.name}
+                  onChange={(event) =>
+                    setUserForm((prev) => ({
+                      ...prev,
+                      name: event.target.value
+                    }))
+                  }
+                  required
+                />
+              </div>
+              <div>
+                <label>Email</label>
+                <input
+                  type="email"
+                  value={userForm.email}
+                  onChange={(event) =>
+                    setUserForm((prev) => ({
+                      ...prev,
+                      email: event.target.value
+                    }))
+                  }
+                  required
+                />
+              </div>
+              <div>
+                <label>Role</label>
+                <select
+                  value={userForm.role}
+                  onChange={(event) =>
+                    setUserForm((prev) => ({
+                      ...prev,
+                      role: event.target.value as UserRole
+                    }))
+                  }
+                >
+                  <option value="staff">Staff</option>
+                  <option value="admin">Admin</option>
+                </select>
+              </div>
+              <div>
+                <label>Password</label>
+                <input
+                  type="password"
+                  value={userForm.password ?? ""}
+                  onChange={(event) =>
+                    setUserForm((prev) => ({
+                      ...prev,
+                      password: event.target.value
+                    }))
+                  }
+                  placeholder={editingUserId ? "Leave blank to keep" : ""}
+                />
+              </div>
+            </div>
+            <div className="actions">
+              <button className="primary" type="submit">
+                {editingUserId ? "Save user" : "Create user"}
+              </button>
+              {editingUserId && (
+                <button className="secondary" type="button" onClick={handleUserCancel}>
+                  Cancel
+                </button>
+              )}
+            </div>
+            {userError && <p className="muted">{userError}</p>}
+          </form>
+
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Role</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {users.map((user) => (
+                <tr key={user.id}>
+                  <td>{user.name}</td>
+                  <td>{user.email}</td>
+                  <td>{user.role}</td>
+                  <td>
+                    <div className="actions">
+                      <button
+                        className="ghost"
+                        type="button"
+                        onClick={() => handleUserEdit(user)}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        className="ghost"
+                        type="button"
+                        onClick={() => handleUserDelete(user.id)}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

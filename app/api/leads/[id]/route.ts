@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getCurrentUser } from "@/lib/auth";
 import { deleteLead, getLead, updateLead } from "@/lib/db";
 import { normalizeLeadInput } from "@/lib/types";
 
@@ -12,6 +13,11 @@ const parseId = (id: string) => {
 };
 
 export const GET = async (_request: Request, { params }: Params) => {
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+  }
+
   const id = parseId(params.id);
   if (!id) {
     return NextResponse.json({ error: "Invalid id" }, { status: 400 });
@@ -22,10 +28,19 @@ export const GET = async (_request: Request, { params }: Params) => {
     return NextResponse.json({ error: "Lead not found" }, { status: 404 });
   }
 
+  if (user.role !== "admin" && lead.assignedUserId !== user.id) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
   return NextResponse.json({ data: lead });
 };
 
 export const PUT = async (request: Request, { params }: Params) => {
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+  }
+
   const id = parseId(params.id);
   if (!id) {
     return NextResponse.json({ error: "Invalid id" }, { status: 400 });
@@ -37,7 +52,20 @@ export const PUT = async (request: Request, { params }: Params) => {
     return NextResponse.json({ error }, { status: 400 });
   }
 
-  const lead = await updateLead(id, value);
+  const existing = await getLead(id);
+  if (!existing) {
+    return NextResponse.json({ error: "Lead not found" }, { status: 404 });
+  }
+
+  if (user.role !== "admin" && existing.assignedUserId !== user.id) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  const lead = await updateLead(id, {
+    ...value,
+    assignedUserId:
+      user.role === "admin" ? value.assignedUserId ?? null : existing.assignedUserId
+  });
   if (!lead) {
     return NextResponse.json({ error: "Lead not found" }, { status: 404 });
   }
@@ -46,6 +74,15 @@ export const PUT = async (request: Request, { params }: Params) => {
 };
 
 export const DELETE = async (_request: Request, { params }: Params) => {
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+  }
+
+  if (user.role !== "admin") {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
   const id = parseId(params.id);
   if (!id) {
     return NextResponse.json({ error: "Invalid id" }, { status: 400 });

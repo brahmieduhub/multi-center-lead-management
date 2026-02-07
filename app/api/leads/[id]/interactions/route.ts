@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { addInteraction, listInteractions } from "@/lib/db";
+import { getCurrentUser } from "@/lib/auth";
+import { addInteraction, getLead, listInteractions } from "@/lib/db";
 import { normalizeInteractionInput } from "@/lib/types";
 
 type Params = {
@@ -12,9 +13,23 @@ const parseId = (id: string) => {
 };
 
 export const GET = async (_request: Request, { params }: Params) => {
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+  }
+
   const id = parseId(params.id);
   if (!id) {
     return NextResponse.json({ error: "Invalid id" }, { status: 400 });
+  }
+
+  const lead = await getLead(id);
+  if (!lead) {
+    return NextResponse.json({ error: "Lead not found" }, { status: 404 });
+  }
+
+  if (user.role !== "admin" && lead.assignedUserId !== user.id) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   const interactions = await listInteractions(id);
@@ -22,9 +37,23 @@ export const GET = async (_request: Request, { params }: Params) => {
 };
 
 export const POST = async (request: Request, { params }: Params) => {
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+  }
+
   const id = parseId(params.id);
   if (!id) {
     return NextResponse.json({ error: "Invalid id" }, { status: 400 });
+  }
+
+  const lead = await getLead(id);
+  if (!lead) {
+    return NextResponse.json({ error: "Lead not found" }, { status: 404 });
+  }
+
+  if (user.role !== "admin" && lead.assignedUserId !== user.id) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   const payload = await request.json();
