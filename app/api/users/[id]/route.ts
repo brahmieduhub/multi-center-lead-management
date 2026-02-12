@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createPasswordHash, getCurrentUser } from "@/lib/auth";
-import { deleteUser, updateUser } from "@/lib/db";
+import { deleteUser, getUserById, updateUser } from "@/lib/db";
 import { normalizeUserInput } from "@/lib/types";
 
 type Params = {
@@ -10,6 +10,26 @@ type Params = {
 const parseId = (id: string) => {
   const parsed = Number.parseInt(id, 10);
   return Number.isNaN(parsed) ? null : parsed;
+};
+
+export const GET = async (_request: Request, { params }: Params) => {
+  const currentUser = await getCurrentUser();
+  if (!currentUser || currentUser.role !== "admin") {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  const id = parseId(params.id);
+  if (!id) {
+    return NextResponse.json({ error: "Invalid id" }, { status: 400 });
+  }
+
+  const record = await getUserById(id);
+  if (!record) {
+    return NextResponse.json({ error: "User not found" }, { status: 404 });
+  }
+
+  const { passwordHash, ...user } = record;
+  return NextResponse.json({ data: user });
 };
 
 export const PUT = async (request: Request, { params }: Params) => {

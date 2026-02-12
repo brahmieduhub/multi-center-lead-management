@@ -3,13 +3,24 @@ import { createPasswordHash, getCurrentUser } from "@/lib/auth";
 import { countUsers, createUser, listUsers } from "@/lib/db";
 import { normalizeUserInput } from "@/lib/types";
 
-export const GET = async () => {
+export const GET = async (request: Request) => {
   const user = await getCurrentUser();
   if (!user || user.role !== "admin") {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const users = await listUsers();
+  const { searchParams } = new URL(request.url);
+  const name = searchParams.get("name") ?? undefined;
+  const role = (searchParams.get("role") as "admin" | "staff" | null) ?? undefined;
+  const createdFrom = searchParams.get("createdFrom") ?? undefined;
+  const createdTo = searchParams.get("createdTo") ?? undefined;
+
+  const users = await listUsers({
+    name,
+    role: role ?? undefined,
+    createdFrom,
+    createdTo
+  });
   return NextResponse.json({ data: users });
 };
 

@@ -5,6 +5,8 @@ import {
   type InteractionInput,
   type Lead,
   type LeadInput,
+  type LeadStatus,
+  type School,
   type User,
   type UserRole
 } from "./types";
@@ -14,10 +16,12 @@ type StorageMode = "postgres" | "memory";
 type MemoryStore = {
   leads: Lead[];
   interactions: Interaction[];
+  schools: School[];
   users: UserRecord[];
   sessions: SessionRecord[];
   nextId: number;
   nextInteractionId: number;
+  nextSchoolId: number;
   nextUserId: number;
   nextSessionId: number;
 };
@@ -39,10 +43,12 @@ const getMemoryStore = (): MemoryStore => {
     globalRef.__leadStore = {
       leads: [],
       interactions: [],
+      schools: [],
       users: [],
       sessions: [],
       nextId: 1,
       nextInteractionId: 1,
+      nextSchoolId: 1,
       nextUserId: 1,
       nextSessionId: 1
     };
@@ -76,6 +82,13 @@ const ensureTable = async () => {
     return;
   }
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS schools (
+      id SERIAL PRIMARY KEY,
+      name TEXT NOT NULL UNIQUE
+    );
+  `);
+
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS users (
       id SERIAL PRIMARY KEY,
       name TEXT NOT NULL,
@@ -96,6 +109,12 @@ const ensureTable = async () => {
       status TEXT NOT NULL DEFAULT 'new',
       source TEXT,
       notes TEXT,
+      father_name TEXT,
+      student_name TEXT,
+      school_id INTEGER REFERENCES schools(id),
+      followup_date DATE,
+      last_processed_at TIMESTAMPTZ,
+      assigned_until TIMESTAMPTZ,
       assigned_user_id INTEGER REFERENCES users(id),
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -105,6 +124,46 @@ const ensureTable = async () => {
   await pool.query(`
     ALTER TABLE leads
     ADD COLUMN IF NOT EXISTS assigned_user_id INTEGER REFERENCES users(id);
+  `);
+  await pool.query(`
+    ALTER TABLE leads
+    ADD COLUMN IF NOT EXISTS school_id INTEGER REFERENCES schools(id);
+  `);
+  await pool.query(`
+    ALTER TABLE leads
+    ADD COLUMN IF NOT EXISTS father_name TEXT;
+  `);
+  await pool.query(`
+    ALTER TABLE leads
+    ADD COLUMN IF NOT EXISTS student_name TEXT;
+  `);
+  await pool.query(`
+    ALTER TABLE leads
+    ADD COLUMN IF NOT EXISTS parent_name TEXT;
+  `);
+  await pool.query(`
+    ALTER TABLE leads
+    ADD COLUMN IF NOT EXISTS followup_date DATE;
+  `);
+  await pool.query(`
+    ALTER TABLE leads
+    ADD COLUMN IF NOT EXISTS gender TEXT;
+  `);
+  await pool.query(`
+    ALTER TABLE leads
+    ADD COLUMN IF NOT EXISTS source_of_data TEXT;
+  `);
+  await pool.query(`
+    ALTER TABLE leads
+    ADD COLUMN IF NOT EXISTS comments TEXT;
+  `);
+  await pool.query(`
+    ALTER TABLE leads
+    ADD COLUMN IF NOT EXISTS last_processed_at TIMESTAMPTZ;
+  `);
+  await pool.query(`
+    ALTER TABLE leads
+    ADD COLUMN IF NOT EXISTS assigned_until TIMESTAMPTZ;
   `);
 
   await pool.query(`
@@ -130,13 +189,21 @@ const ensureTable = async () => {
 
 const mapRow = (row: any): Lead => ({
   id: Number(row.id),
+  schoolId: row.school_id ?? null,
+  schoolName: row.school_name ?? null,
   name: row.name,
-  email: row.email ?? null,
-  company: row.company ?? null,
+  gender: row.gender ?? null,
   phone: row.phone ?? null,
+  parentName: row.parent_name ?? null,
   status: row.status,
-  source: row.source ?? null,
-  notes: row.notes ?? null,
+  followupDate: row.followup_date
+    ? new Date(row.followup_date).toISOString().slice(0, 10)
+    : null,
+  sourceOfData: row.source_of_data ?? null,
+  comments: row.comments ?? null,
+  lastProcessedAt: row.last_processed_at
+    ? new Date(row.last_processed_at).toISOString()
+    : null,
   assignedUserId: row.assigned_user_id ?? null,
   createdAt: row.created_at ? new Date(row.created_at).toISOString() : "",
   updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : ""
@@ -162,15 +229,41 @@ const mapUserRow = (row: any): UserRecord => ({
 export const getStorageMode = (): StorageMode =>
   hasPostgres() ? "postgres" : "memory";
 
-export const listLeads = async (
-  assignedUserId?: number
-): Promise<Lead[]> => {
+type LeadFilters = {
+  assignedUserId?: number;
+  schoolId?: number;
+  status?: LeadStatus;
+  followupDate?: string;
+  limit?: number;
+  offset?: number;
+};
+
+export const listLeads = async (filters: LeadFilters = {}): Promise<Lead[]> => {
   if (!hasPostgres()) {
     const store = getMemoryStore();
-    const filtered = assignedUserId
-      ? store.leads.filter((lead) => lead.assignedUserId === assignedUserId)
-      : store.leads;
-    return [...filtered].sort((a, b) => b.id - a.id);
+    const filtered = store.leads.filter((lead) => {
+      if (
+        filters.assignedUserId !== undefined &&
+        filters.assignedUserId !== null &&
+        lead.assignedUserId !== filters.assignedUserId
+      ) {
+        return false;
+      }
+      if (filters.schoolId && lead.schoolId !== filters.schoolId) {
+        return false;
+      }
+      if (filters.status && lead.status !== filters.status) {
+        return false;
+      }
+      if (filters.followupDate && lead.followupDate !== filters.followupDate) {
+        return false;
+      }
+      return true;
+    });
+    const sorted = [...filtered].sort((a, b) => b.id - a.id);
+    const start = filters.offset ?? 0;
+    const end = filters.limit ? start + filters.limit : undefined;
+    return sorted.slice(start, end);
   }
 
   await ensureTable();
@@ -178,22 +271,111 @@ export const listLeads = async (
   if (!pool) {
     return [];
   }
-  const result = assignedUserId
-    ? await pool.query(
-        `
-      SELECT *
-      FROM leads
-      WHERE assigned_user_id = $1
-      ORDER BY id DESC;
-    `,
-        [assignedUserId]
-      )
-    : await pool.query(`
-      SELECT *
-      FROM leads
-      ORDER BY id DESC;
-    `);
+
+  const conditions: string[] = [];
+  const values: Array<string | number> = [];
+
+  if (filters.assignedUserId !== undefined && filters.assignedUserId !== null) {
+    values.push(filters.assignedUserId);
+    conditions.push(`assigned_user_id = $${values.length}`);
+  }
+  if (filters.schoolId) {
+    values.push(filters.schoolId);
+    conditions.push(`school_id = $${values.length}`);
+  }
+  if (filters.status) {
+    values.push(filters.status);
+    conditions.push(`status = $${values.length}`);
+  }
+  if (filters.followupDate) {
+    values.push(filters.followupDate);
+    conditions.push(`followup_date = $${values.length}`);
+  }
+
+  const whereClause = conditions.length
+    ? `WHERE ${conditions.join(" AND ")}`
+    : "";
+  const limitClause = filters.limit ? `LIMIT ${filters.limit}` : "";
+  const offsetClause = filters.offset ? `OFFSET ${filters.offset}` : "";
+
+  const result = await pool.query(
+    `
+    SELECT leads.*, schools.name AS school_name
+    FROM leads
+    LEFT JOIN schools ON schools.id = leads.school_id
+    ${whereClause}
+    ORDER BY leads.id DESC
+    ${limitClause}
+    ${offsetClause};
+  `,
+    values
+  );
   return result.rows.map(mapRow);
+};
+
+export const countLeads = async (filters: LeadFilters = {}): Promise<number> => {
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    return store.leads.filter((lead) => {
+      if (
+        filters.assignedUserId !== undefined &&
+        filters.assignedUserId !== null &&
+        lead.assignedUserId !== filters.assignedUserId
+      ) {
+        return false;
+      }
+      if (filters.schoolId && lead.schoolId !== filters.schoolId) {
+        return false;
+      }
+      if (filters.status && lead.status !== filters.status) {
+        return false;
+      }
+      if (filters.followupDate && lead.followupDate !== filters.followupDate) {
+        return false;
+      }
+      return true;
+    }).length;
+  }
+
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) {
+    return 0;
+  }
+
+  const conditions: string[] = [];
+  const values: Array<string | number> = [];
+
+  if (filters.assignedUserId !== undefined && filters.assignedUserId !== null) {
+    values.push(filters.assignedUserId);
+    conditions.push(`assigned_user_id = $${values.length}`);
+  }
+  if (filters.schoolId) {
+    values.push(filters.schoolId);
+    conditions.push(`school_id = $${values.length}`);
+  }
+  if (filters.status) {
+    values.push(filters.status);
+    conditions.push(`status = $${values.length}`);
+  }
+  if (filters.followupDate) {
+    values.push(filters.followupDate);
+    conditions.push(`followup_date = $${values.length}`);
+  }
+
+  const whereClause = conditions.length
+    ? `WHERE ${conditions.join(" AND ")}`
+    : "";
+
+  const result = await pool.query(
+    `
+    SELECT COUNT(*)::int AS count
+    FROM leads
+    ${whereClause};
+  `,
+    values
+  );
+  return Number(result.rows[0]?.count ?? 0);
 };
 
 export const getLead = async (id: number): Promise<Lead | null> => {
@@ -209,9 +391,10 @@ export const getLead = async (id: number): Promise<Lead | null> => {
   }
   const result = await pool.query(
     `
-    SELECT *
+    SELECT leads.*, schools.name AS school_name
     FROM leads
-    WHERE id = $1
+    LEFT JOIN schools ON schools.id = leads.school_id
+    WHERE leads.id = $1
     LIMIT 1;
   `,
     [id]
@@ -224,22 +407,45 @@ export const getLead = async (id: number): Promise<Lead | null> => {
   return mapRow(result.rows[0]);
 };
 
+const resolveSchoolId = async (input: LeadInput) => {
+  if (input.schoolId) {
+    return input.schoolId;
+  }
+  if (!input.schoolName) {
+    return null;
+  }
+  const existing = await getSchoolByName(input.schoolName);
+  if (existing) {
+    return existing.id;
+  }
+  const created = await createSchool(input.schoolName);
+  return created.id;
+};
+
 export const createLead = async (input: LeadInput): Promise<Lead> => {
   const status = getDefaultStatus(input.status);
   const assignedUserId = input.assignedUserId ?? null;
+  const schoolId = await resolveSchoolId(input);
 
   if (!hasPostgres()) {
     const store = getMemoryStore();
     const now = new Date().toISOString();
     const lead: Lead = {
       id: store.nextId++,
+      schoolId,
+      schoolName:
+        schoolId && store.schools.length
+          ? store.schools.find((s) => s.id === schoolId)?.name ?? null
+          : input.schoolName ?? null,
       name: input.name,
-      email: input.email ?? null,
-      company: input.company ?? null,
+      gender: input.gender ?? null,
       phone: input.phone ?? null,
+      parentName: input.parentName ?? null,
       status,
-      source: input.source ?? null,
-      notes: input.notes ?? null,
+      followupDate: input.followupDate ?? null,
+      sourceOfData: input.sourceOfData ?? null,
+      comments: input.comments ?? null,
+      lastProcessedAt: null,
       assignedUserId,
       createdAt: now,
       updatedAt: now
@@ -256,31 +462,39 @@ export const createLead = async (input: LeadInput): Promise<Lead> => {
   const result = await pool.query(
     `
     INSERT INTO leads (
+      school_id,
       name,
-      email,
-      company,
+      gender,
       phone,
+      parent_name,
       status,
-      source,
-      notes,
+      followup_date,
+      source_of_data,
+      comments,
       assigned_user_id
     )
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
     RETURNING *;
   `,
     [
+      schoolId,
       input.name,
-      input.email ?? null,
-      input.company ?? null,
+      input.gender ?? null,
       input.phone ?? null,
+      input.parentName ?? null,
       status,
-      input.source ?? null,
-      input.notes ?? null,
+      input.followupDate ?? null,
+      input.sourceOfData ?? null,
+      input.comments ?? null,
       assignedUserId
     ]
   );
 
-  return mapRow(result.rows[0]);
+  const created = mapRow(result.rows[0]);
+  if (schoolId) {
+    created.schoolName = input.schoolName ?? created.schoolName ?? null;
+  }
+  return created;
 };
 
 export const updateLead = async (
@@ -289,6 +503,7 @@ export const updateLead = async (
 ): Promise<Lead | null> => {
   const status = getDefaultStatus(input.status);
   const assignedUserId = input.assignedUserId ?? null;
+  const schoolId = await resolveSchoolId(input);
 
   if (!hasPostgres()) {
     const store = getMemoryStore();
@@ -298,15 +513,23 @@ export const updateLead = async (
     }
 
     const existing = store.leads[index];
+
     const updated: Lead = {
       ...existing,
+      schoolId,
+      schoolName:
+        schoolId && store.schools.length
+          ? store.schools.find((s) => s.id === schoolId)?.name ?? null
+          : input.schoolName ?? null,
       name: input.name,
-      email: input.email ?? null,
-      company: input.company ?? null,
+      gender: input.gender ?? null,
       phone: input.phone ?? null,
+      parentName: input.parentName ?? null,
       status,
-      source: input.source ?? null,
-      notes: input.notes ?? null,
+      followupDate: input.followupDate ?? null,
+      sourceOfData: input.sourceOfData ?? null,
+      comments: input.comments ?? null,
+      lastProcessedAt: existing.lastProcessedAt ?? null,
       assignedUserId,
       updatedAt: new Date().toISOString()
     };
@@ -319,29 +542,38 @@ export const updateLead = async (
   if (!pool) {
     throw new Error("Database not configured");
   }
+  const existing = await getLead(id);
+  if (!existing) {
+    return null;
+  }
+
   const result = await pool.query(
     `
     UPDATE leads
-    SET name = $1,
-        email = $2,
-        company = $3,
+    SET school_id = $1,
+        name = $2,
+        gender = $3,
         phone = $4,
-        status = $5,
-        source = $6,
-        notes = $7,
-        assigned_user_id = $8,
+        parent_name = $5,
+        status = $6,
+        followup_date = $7,
+        source_of_data = $8,
+        comments = $9,
+        assigned_user_id = $10,
         updated_at = NOW()
-    WHERE id = $9
+    WHERE id = $11
     RETURNING *;
   `,
     [
+      schoolId,
       input.name,
-      input.email ?? null,
-      input.company ?? null,
+      input.gender ?? null,
       input.phone ?? null,
+      input.parentName ?? null,
       status,
-      input.source ?? null,
-      input.notes ?? null,
+      input.followupDate ?? null,
+      input.sourceOfData ?? null,
+      input.comments ?? null,
       assignedUserId,
       id
     ]
@@ -404,6 +636,79 @@ export const listInteractions = async (
   return result.rows.map(mapInteractionRow);
 };
 
+export const listSchools = async (): Promise<School[]> => {
+  if (!hasPostgres()) {
+    return [...getMemoryStore().schools].sort((a, b) =>
+      a.name.localeCompare(b.name)
+    );
+  }
+
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) {
+    return [];
+  }
+  const result = await pool.query(
+    `
+    SELECT * FROM schools ORDER BY name ASC;
+  `
+  );
+  return result.rows.map((row: any) => ({
+    id: Number(row.id),
+    name: row.name
+  }));
+};
+
+export const getSchoolByName = async (
+  name: string
+): Promise<School | null> => {
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    return store.schools.find((school) => school.name === name) ?? null;
+  }
+
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) {
+    return null;
+  }
+  const result = await pool.query(
+    `
+    SELECT * FROM schools WHERE name = $1 LIMIT 1;
+  `,
+    [name]
+  );
+  if (result.rows.length === 0) {
+    return null;
+  }
+  return { id: Number(result.rows[0].id), name: result.rows[0].name };
+};
+
+export const createSchool = async (name: string): Promise<School> => {
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    const record: School = { id: store.nextSchoolId++, name };
+    store.schools.push(record);
+    return record;
+  }
+
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) {
+    throw new Error("Database not configured");
+  }
+  const result = await pool.query(
+    `
+    INSERT INTO schools (name)
+    VALUES ($1)
+    ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
+    RETURNING *;
+  `,
+    [name]
+  );
+  return { id: Number(result.rows[0].id), name: result.rows[0].name };
+};
+
 export const addInteraction = async (
   leadId: number,
   input: InteractionInput
@@ -419,6 +724,10 @@ export const addInteraction = async (
       createdAt: now
     };
     store.interactions.unshift(interaction);
+    const lead = store.leads.find((item) => item.id === leadId);
+    if (lead) {
+      lead.lastProcessedAt = now;
+    }
     return interaction;
   }
 
@@ -435,7 +744,44 @@ export const addInteraction = async (
   `,
     [leadId, input.type, input.notes]
   );
+  await pool.query(
+    `
+    UPDATE leads
+    SET last_processed_at = NOW()
+    WHERE id = $1;
+  `,
+    [leadId]
+  );
   return mapInteractionRow(result.rows[0]);
+};
+
+export const bulkAssignLeads = async (
+  leadIds: number[],
+  assignedUserId: number
+) => {
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    store.leads = store.leads.map((lead) =>
+      leadIds.includes(lead.id)
+        ? { ...lead, assignedUserId }
+        : lead
+    );
+    return;
+  }
+
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) {
+    throw new Error("Database not configured");
+  }
+  await pool.query(
+    `
+    UPDATE leads
+    SET assigned_user_id = $1
+    WHERE id = ANY($2::int[]);
+  `,
+    [assignedUserId, leadIds]
+  );
 };
 
 export const countUsers = async (): Promise<number> => {
@@ -452,9 +798,35 @@ export const countUsers = async (): Promise<number> => {
   return Number(result.rows[0]?.count ?? 0);
 };
 
-export const listUsers = async (): Promise<User[]> => {
+type UserFilters = {
+  name?: string;
+  role?: UserRole;
+  createdFrom?: string;
+  createdTo?: string;
+};
+
+export const listUsers = async (filters: UserFilters = {}): Promise<User[]> => {
   if (!hasPostgres()) {
-    return getMemoryStore().users.map(({ passwordHash, ...user }) => user);
+    const { name, role, createdFrom, createdTo } = filters;
+    const fromDate = createdFrom ? new Date(createdFrom) : null;
+    const toDate = createdTo ? new Date(createdTo) : null;
+    return getMemoryStore().users
+      .filter((user) => {
+        if (name && !user.name.toLowerCase().includes(name.toLowerCase())) {
+          return false;
+        }
+        if (role && user.role !== role) {
+          return false;
+        }
+        if (fromDate && new Date(user.createdAt) < fromDate) {
+          return false;
+        }
+        if (toDate && new Date(user.createdAt) > toDate) {
+          return false;
+        }
+        return true;
+      })
+      .map(({ passwordHash, ...user }) => user);
   }
 
   await ensureTable();
@@ -462,7 +834,40 @@ export const listUsers = async (): Promise<User[]> => {
   if (!pool) {
     return [];
   }
-  const result = await pool.query(`SELECT * FROM users ORDER BY id ASC;`);
+
+  const conditions: string[] = [];
+  const values: Array<string | UserRole> = [];
+
+  if (filters.name) {
+    values.push(`%${filters.name}%`);
+    conditions.push(`name ILIKE $${values.length}`);
+  }
+  if (filters.role) {
+    values.push(filters.role);
+    conditions.push(`role = $${values.length}`);
+  }
+  if (filters.createdFrom) {
+    values.push(filters.createdFrom);
+    conditions.push(`created_at >= $${values.length}`);
+  }
+  if (filters.createdTo) {
+    values.push(filters.createdTo);
+    conditions.push(`created_at <= $${values.length}`);
+  }
+
+  const whereClause = conditions.length
+    ? `WHERE ${conditions.join(" AND ")}`
+    : "";
+
+  const result = await pool.query(
+    `
+    SELECT *
+    FROM users
+    ${whereClause}
+    ORDER BY id ASC;
+  `,
+    values
+  );
   return result.rows.map((row: any) => {
     const { passwordHash, ...user } = mapUserRow(row);
     return user;

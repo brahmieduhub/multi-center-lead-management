@@ -1,30 +1,42 @@
-export type LeadStatus = "new" | "qualified" | "contacted" | "closed" | "lost";
-export type InteractionType = "call" | "email" | "meeting" | "note" | "sms";
+export type LeadStatus = "new" | "in progress" | "closed" | "admitted";
+export type InteractionType = "call" | "walkin";
 export type UserRole = "admin" | "staff";
 
 export type Lead = {
   id: number;
+  schoolId: number | null;
+  schoolName?: string | null;
   name: string;
-  email: string | null;
-  company: string | null;
+  gender: "male" | "female" | null;
   phone: string | null;
+  parentName: string | null;
   status: LeadStatus;
-  source: string | null;
-  notes: string | null;
+  followupDate: string | null;
+  sourceOfData: string | null;
+  comments: string | null;
+  lastProcessedAt: string | null;
   assignedUserId: number | null;
   createdAt: string;
   updatedAt: string;
 };
 
 export type LeadInput = {
+  schoolId?: number | null;
+  schoolName?: string;
   name: string;
-  email?: string;
-  company?: string;
+  gender?: "male" | "female";
   phone?: string;
+  parentName?: string;
   status?: LeadStatus;
-  source?: string;
-  notes?: string;
+  followupDate?: string;
+  sourceOfData?: string;
+  comments?: string;
   assignedUserId?: number | null;
+};
+
+export type School = {
+  id: number;
+  name: string;
 };
 
 export type Interaction = {
@@ -55,13 +67,8 @@ export type UserInput = {
   password?: string;
 };
 
-const statusValues: LeadStatus[] = [
-  "new",
-  "qualified",
-  "contacted",
-  "closed",
-  "lost"
-];
+const statusValues: LeadStatus[] = ["new", "in progress", "closed", "admitted"];
+const genderValues = ["male", "female"] as const;
 
 const toOptionalString = (value: unknown) => {
   if (value === null || value === undefined) {
@@ -91,6 +98,23 @@ export const normalizeLeadInput = (payload: unknown) => {
     return { error: "Invalid status" };
   }
 
+  const genderValue = toOptionalString(data.gender) as
+    | (typeof genderValues)[number]
+    | undefined;
+  if (genderValue && !genderValues.includes(genderValue)) {
+    return { error: "Invalid gender" };
+  }
+
+  const schoolIdValueRaw = data.schoolId;
+  const schoolId =
+    schoolIdValueRaw === null || schoolIdValueRaw === undefined
+      ? undefined
+      : Number(schoolIdValueRaw);
+
+  if (schoolId !== undefined && Number.isNaN(schoolId)) {
+    return { error: "Invalid school id" };
+  }
+
   const assignedValueRaw = data.assignedUserId;
   const assignedUserId =
     assignedValueRaw === null || assignedValueRaw === undefined
@@ -101,15 +125,21 @@ export const normalizeLeadInput = (payload: unknown) => {
     return { error: "Invalid assigned user" };
   }
 
+  const followupRaw = toOptionalString(data.followupDate);
+  const followupDate = followupRaw && followupRaw.length > 0 ? followupRaw : undefined;
+
   return {
     value: {
+      schoolId,
+      schoolName: toOptionalString(data.schoolName),
       name,
-      email: toOptionalString(data.email),
-      company: toOptionalString(data.company),
+      gender: genderValue,
       phone: toOptionalString(data.phone),
+      parentName: toOptionalString(data.parentName),
       status: statusValue,
-      source: toOptionalString(data.source),
-      notes: toOptionalString(data.notes),
+      followupDate,
+      sourceOfData: toOptionalString(data.sourceOfData),
+      comments: toOptionalString(data.comments),
       assignedUserId
     } satisfies LeadInput
   };
@@ -117,13 +147,7 @@ export const normalizeLeadInput = (payload: unknown) => {
 
 export const getDefaultStatus = (value?: LeadStatus) => value ?? "new";
 
-const interactionTypes: InteractionType[] = [
-  "call",
-  "email",
-  "meeting",
-  "note",
-  "sms"
-];
+const interactionTypes: InteractionType[] = ["call", "walkin"];
 
 export const normalizeInteractionInput = (payload: unknown) => {
   if (!payload || typeof payload !== "object") {

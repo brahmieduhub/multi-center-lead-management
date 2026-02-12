@@ -1,0 +1,899 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { AuthCard } from "@/app/components/auth-card";
+import { readJson } from "@/app/components/http";
+import { useAuth } from "@/app/components/use-auth";
+import { useIsMobile } from "@/app/components/use-mobile";
+import type { Lead, LeadInput, LeadStatus, School, User } from "@/lib/types";
+
+const emptyForm: LeadInput = {
+  schoolId: null,
+  name: "",
+  gender: undefined,
+  phone: "",
+  parentName: "",
+  status: "new",
+  followupDate: "",
+  sourceOfData: "",
+  comments: "",
+  assignedUserId: null
+};
+
+const statusOptions: LeadStatus[] = ["new", "in progress", "closed", "admitted"];
+
+const getStatusClass = (status: LeadStatus) => status.replace(" ", "-");
+
+export default function LeadsPage() {
+  const auth = useAuth();
+  const { currentUser } = auth;
+  const [leads, setLeads] = useState<Lead[]>([]);
+  const [form, setForm] = useState<LeadInput>(emptyForm);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [storage, setStorage] = useState<string>("unknown");
+  const [users, setUsers] = useState<User[]>([]);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [importResult, setImportResult] = useState<string | null>(null);
+  const [importAssignUserId, setImportAssignUserId] = useState<number | null>(
+    null
+  );
+  const [schools, setSchools] = useState<School[]>([]);
+  const [newSchoolName, setNewSchoolName] = useState("");
+  const [filters, setFilters] = useState({
+    schoolId: "",
+    status: "",
+    followupDate: ""
+  });
+  const [selectedLeadIds, setSelectedLeadIds] = useState<number[]>([]);
+  const [bulkAssignUserId, setBulkAssignUserId] = useState<number | null>(null);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const pageSize = 50;
+  const isMobile = useIsMobile();
+  const isStaffMobile = isMobile && currentUser?.role === "staff";
+  const [staffStatusFilter, setStaffStatusFilter] = useState<LeadStatus | "all">(
+    "all"
+  );
+
+  const loadLeads = async () => {
+    if (!currentUser) {
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const params = new URLSearchParams();
+      if (currentUser.role === "admin") {
+        if (filters.schoolId) params.set("schoolId", filters.schoolId);
+        if (filters.status) params.set("status", filters.status);
+        if (filters.followupDate)
+          params.set("followupDate", filters.followupDate);
+      }
+      params.set("page", String(page));
+      params.set("pageSize", String(pageSize));
+
+      const response = await fetch(`/api/leads?${params.toString()}`);
+      if (!response.ok) {
+        throw new Error("Failed to load leads");
+      }
+      const payload = await readJson<{
+        data?: Lead[];
+        total?: number;
+        storage?: string;
+      }>(response);
+      setLeads(payload?.data ?? []);
+      setTotal(payload?.total ?? 0);
+      setStorage(payload?.storage ?? "unknown");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unknown error");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadUsers = async () => {
+    if (!currentUser || currentUser.role !== "admin") {
+      return;
+    }
+    const response = await fetch("/api/users");
+    if (!response.ok) {
+      return;
+    }
+    const payload = await readJson<{ data?: User[] }>(response);
+    setUsers(payload?.data ?? []);
+  };
+
+  const loadSchools = async () => {
+    if (!currentUser) {
+      return;
+    }
+    const response = await fetch("/api/schools");
+    if (!response.ok) {
+      return;
+    }
+    const payload = await readJson<{ data?: School[] }>(response);
+    setSchools(payload?.data ?? []);
+  };
+
+  useEffect(() => {
+    if (!currentUser) {
+      return;
+    }
+    loadLeads();
+    loadUsers();
+    loadSchools();
+  }, [currentUser, page]);
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setLoading(true);
+    setError(null);
+
+    try {
+      const response = await fetch("/api/leads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(form)
+      });
+
+      if (!response.ok) {
+        const payload = await readJson<{ error?: string }>(response);
+        throw new Error(payload?.error ?? "Failed to save lead");
+      }
+
+      setForm(emptyForm);
+      await loadLeads();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unknown error");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const parseCsv = (text: string) => {
+    const rows: string[][] = [];
+    let current = "";
+    let inQuotes = false;
+    let row: string[] = [];
+
+    for (let i = 0; i < text.length; i += 1) {
+      const char = text[i];
+      const next = text[i + 1];
+
+      if (char === '"' && inQuotes && next === '"') {
+        current += '"';
+        i += 1;
+        continue;
+      }
+
+      if (char === '"') {
+        inQuotes = !inQuotes;
+        continue;
+      }
+
+      if (char === "," && !inQuotes) {
+        row.push(current);
+        current = "";
+        continue;
+      }
+
+      if ((char === "\n" || char === "\r") && !inQuotes) {
+        if (char === "\r" && next === "\n") {
+          i += 1;
+        }
+        row.push(current);
+        if (row.some((cell) => cell.trim().length > 0)) {
+          rows.push(row);
+        }
+        row = [];
+        current = "";
+        continue;
+      }
+
+      current += char;
+    }
+
+    if (current.length > 0 || row.length > 0) {
+      row.push(current);
+      if (row.some((cell) => cell.trim().length > 0)) {
+        rows.push(row);
+      }
+    }
+
+    return rows;
+  };
+
+  const handleImportFile = async (file: File | null) => {
+    if (!file || !currentUser) {
+      return;
+    }
+
+    setImportError(null);
+    setImportResult(null);
+
+    try {
+      const text = await file.text();
+      const rows = parseCsv(text);
+      if (rows.length < 2) {
+        throw new Error("CSV needs a header row and at least one data row.");
+      }
+
+      const headers = rows[0].map((header) => header.trim().toLowerCase());
+      const records = rows.slice(1).map((values) => {
+        const record: Record<string, string> = {};
+        headers.forEach((header, index) => {
+          record[header] = (values[index] ?? "").trim();
+        });
+        return record;
+      });
+
+      const mapped = records.map((record) => {
+        const genderValue = record.gender
+          ? record.gender.toLowerCase()
+          : undefined;
+        return {
+          schoolName: record.school || record.schoolname || undefined,
+          name: record.name ?? "",
+          gender:
+            genderValue === "male" || genderValue === "female"
+              ? genderValue
+              : undefined,
+          phone: record.phone || undefined,
+          parentName: record.parentname || undefined,
+          status: (record.status || undefined) as LeadStatus | undefined,
+          followupDate: record.followupdate || undefined,
+          sourceOfData: record.sourceofdata || undefined,
+          comments: record.comments || undefined,
+          assignedUserId: record.assigneduserid
+            ? Number(record.assigneduserid)
+            : importAssignUserId ?? null
+        };
+      });
+
+      const response = await fetch("/api/leads/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rows: mapped })
+      });
+      const payload = await readJson<{
+        created?: number;
+        errors?: { index: number; error: string }[];
+        error?: string;
+      }>(response);
+      if (!response.ok) {
+        throw new Error(payload?.error ?? "Import failed");
+      }
+
+      const errorCount = payload?.errors?.length ?? 0;
+      setImportResult(
+        `Imported ${payload?.created ?? 0} leads.${errorCount ? ` ${errorCount} rows failed.` : ""}`
+      );
+      await loadLeads();
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : "Unknown error");
+    }
+  };
+
+  const handleApplyFilters = () => {
+    setPage(1);
+    loadLeads();
+  };
+
+  const handleBulkAssign = async () => {
+    if (!bulkAssignUserId || selectedLeadIds.length === 0) {
+      return;
+    }
+    const response = await fetch("/api/leads/assign", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        leadIds: selectedLeadIds,
+        assignedUserId: bulkAssignUserId
+      })
+    });
+    if (response.ok) {
+      setSelectedLeadIds([]);
+      await loadLeads();
+    }
+  };
+
+  const staffFilteredLeads =
+    isStaffMobile && staffStatusFilter !== "all"
+      ? leads.filter((lead) => lead.status === staffStatusFilter)
+      : leads;
+
+  return (
+    <div
+      className={`grid ${isStaffMobile ? "mobile-staff" : ""}`}
+      style={{ gap: 24 }}
+    >
+      <div className="actions spread">
+        <div>
+          <h1 className="page-title">Leads</h1>
+          <p className="page-subtitle">Storage: {storage}</p>
+        </div>
+        <div className="actions">
+          <Link className="chip" href="/">
+            Dashboard
+          </Link>
+          {currentUser?.role === "admin" && (
+            <Link className="chip" href="/users">
+              Users
+            </Link>
+          )}
+        </div>
+      </div>
+
+      <AuthCard auth={auth} />
+
+      {currentUser && (
+        <>
+          {currentUser.role === "admin" && (
+            <details className="card" open>
+              <summary style={{ cursor: "pointer", fontWeight: 600 }}>
+                Add new lead
+              </summary>
+              <div style={{ marginTop: 16 }}>
+              <form className="grid" onSubmit={handleSubmit}>
+              <div className="grid grid-2">
+                <div>
+                  <label>School</label>
+                  <select
+                    value={form.schoolId ?? ""}
+                    onChange={(event) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        schoolId: event.target.value
+                          ? Number(event.target.value)
+                          : null
+                      }))
+                    }
+                  >
+                    <option value="">Select school</option>
+                    {schools.map((school) => (
+                      <option key={school.id} value={school.id}>
+                        {school.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label>Name</label>
+                  <input
+                    required
+                    value={form.name}
+                    onChange={(event) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        name: event.target.value
+                      }))
+                    }
+                    placeholder="Student name"
+                  />
+                </div>
+                <div>
+                  <label>Gender</label>
+                  <select
+                    value={form.gender ?? ""}
+                    onChange={(event) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        gender: event.target.value
+                          ? (event.target.value as "male" | "female")
+                          : undefined
+                      }))
+                    }
+                  >
+                    <option value="">Select gender</option>
+                    <option value="male">Male</option>
+                    <option value="female">Female</option>
+                  </select>
+                </div>
+                <div>
+                  <label>Phone</label>
+                  <input
+                    value={form.phone ?? ""}
+                    onChange={(event) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        phone: event.target.value
+                      }))
+                    }
+                    placeholder="+91 98765 43210"
+                  />
+                </div>
+                <div>
+                  <label>Parent Name</label>
+                  <input
+                    value={form.parentName ?? ""}
+                    onChange={(event) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        parentName: event.target.value
+                      }))
+                    }
+                    placeholder="Parent name"
+                  />
+                </div>
+                <div>
+                  <label>Status</label>
+                  <select
+                    value={form.status}
+                    onChange={(event) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        status: event.target.value as LeadStatus
+                      }))
+                    }
+                  >
+                    {statusOptions.map((status) => (
+                      <option key={status} value={status}>
+                        {status.toUpperCase()}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label>Follow-up Date</label>
+                  <input
+                    type="date"
+                    value={form.followupDate ?? ""}
+                    onChange={(event) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        followupDate: event.target.value
+                      }))
+                    }
+                  />
+                </div>
+                <div>
+                  <label>Source of Data</label>
+                  <input
+                    value={form.sourceOfData ?? ""}
+                    onChange={(event) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        sourceOfData: event.target.value
+                      }))
+                    }
+                    placeholder="Website form"
+                  />
+                </div>
+                {currentUser.role === "admin" && (
+                  <div>
+                    <label>Assigned to</label>
+                    <select
+                      value={form.assignedUserId ?? ""}
+                      onChange={(event) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          assignedUserId: event.target.value
+                            ? Number(event.target.value)
+                            : null
+                        }))
+                      }
+                    >
+                      <option value="">Unassigned</option>
+                      {users.map((user) => (
+                        <option key={user.id} value={user.id}>
+                          {user.name} ({user.role})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                {currentUser.role === "admin" && (
+                  <div>
+                    <label>Add new school</label>
+                    <div className="actions">
+                      <input
+                        value={newSchoolName}
+                        onChange={(event) =>
+                          setNewSchoolName(event.target.value)
+                        }
+                        placeholder="New school name"
+                      />
+                      <button
+                        className="secondary"
+                        type="button"
+                        onClick={async () => {
+                          if (!newSchoolName.trim()) {
+                            return;
+                          }
+                          const response = await fetch("/api/schools", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ name: newSchoolName })
+                          });
+                          if (response.ok) {
+                            setNewSchoolName("");
+                            loadSchools();
+                          }
+                        }}
+                      >
+                        Add
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+              <div>
+                <label>Comments</label>
+                <textarea
+                  value={form.comments ?? ""}
+                  onChange={(event) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      comments: event.target.value
+                    }))
+                  }
+                  placeholder="Add comments..."
+                />
+              </div>
+              <div className="actions">
+                <button className="primary" disabled={loading} type="submit">
+                  Create lead
+                </button>
+              </div>
+              {error && <p className="muted">{error}</p>}
+              </form>
+              </div>
+            </details>
+          )}
+
+          {currentUser.role === "admin" && (
+            <details className="card">
+              <summary style={{ cursor: "pointer", fontWeight: 600 }}>
+                Filters
+              </summary>
+              <div className="grid grid-2" style={{ marginTop: 16 }}>
+                <div>
+                  <label>School</label>
+                  <select
+                    value={filters.schoolId}
+                    onChange={(event) =>
+                      setFilters((prev) => ({
+                        ...prev,
+                        schoolId: event.target.value
+                      }))
+                    }
+                  >
+                    <option value="">All schools</option>
+                    {schools.map((school) => (
+                      <option key={school.id} value={String(school.id)}>
+                        {school.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label>Status</label>
+                  <select
+                    value={filters.status}
+                    onChange={(event) =>
+                      setFilters((prev) => ({
+                        ...prev,
+                        status: event.target.value
+                      }))
+                    }
+                  >
+                    <option value="">All statuses</option>
+                    {statusOptions.map((status) => (
+                      <option key={status} value={status}>
+                        {status.toUpperCase()}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label>Follow-up date</label>
+                  <input
+                    type="date"
+                    value={filters.followupDate}
+                    onChange={(event) =>
+                      setFilters((prev) => ({
+                        ...prev,
+                        followupDate: event.target.value
+                      }))
+                    }
+                  />
+                </div>
+              </div>
+              <div className="actions">
+                <button
+                  className="primary"
+                  type="button"
+                  onClick={handleApplyFilters}
+                >
+                  Apply filters
+                </button>
+                <button
+                  className="secondary"
+                  type="button"
+                  onClick={() => {
+                    setFilters({ schoolId: "", status: "", followupDate: "" });
+                    setPage(1);
+                    loadLeads();
+                  }}
+                >
+                  Clear
+                </button>
+              </div>
+            </details>
+          )}
+
+          {currentUser.role === "admin" && (
+            <details className="card">
+              <summary style={{ cursor: "pointer", fontWeight: 600 }}>
+                Bulk assign
+              </summary>
+              <div className="actions" style={{ marginTop: 16 }}>
+                <select
+                  value={bulkAssignUserId ?? ""}
+                  onChange={(event) =>
+                    setBulkAssignUserId(
+                      event.target.value ? Number(event.target.value) : null
+                    )
+                  }
+                >
+                  <option value="">Select staff</option>
+                  {users.map((user) => (
+                    <option key={user.id} value={user.id}>
+                      {user.name} ({user.role})
+                    </option>
+                  ))}
+                </select>
+                <button
+                  className="primary"
+                  type="button"
+                  onClick={handleBulkAssign}
+                >
+                  Assign selected
+                </button>
+              </div>
+            </details>
+          )}
+
+          {currentUser.role === "admin" && (
+            <details className="card">
+              <summary style={{ cursor: "pointer", fontWeight: 600 }}>
+                Bulk import leads
+              </summary>
+              <p className="muted" style={{ marginTop: 16 }}>
+                Upload a CSV from Excel or Google Sheets. Columns supported:
+                <br />
+                <strong>
+                  school, name, gender, phone, parentName, status, followupDate,
+                  sourceOfData, comments, assignedUserId
+                </strong>
+              </p>
+              <div style={{ maxWidth: 320, marginBottom: 12 }}>
+                <label>Assign imported leads to</label>
+                <select
+                  value={importAssignUserId ?? ""}
+                  onChange={(event) =>
+                    setImportAssignUserId(
+                      event.target.value ? Number(event.target.value) : null
+                    )
+                  }
+                >
+                  <option value="">Use CSV assignedUserId</option>
+                  {users.map((user) => (
+                    <option key={user.id} value={user.id}>
+                      {user.name} ({user.role})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <input
+                type="file"
+                accept=".csv,text/csv"
+                onChange={(event) =>
+                  handleImportFile(event.target.files?.[0] ?? null)
+                }
+              />
+              {importResult && <p className="muted">{importResult}</p>}
+              {importError && <p className="muted">{importError}</p>}
+            </details>
+          )}
+
+          <div className="card">
+            <div className="actions" style={{ justifyContent: "space-between" }}>
+              <h2 style={{ margin: 0 }}>Lead List</h2>
+              <span className="pill">{loading ? "Loading..." : "Ready"}</span>
+            </div>
+
+            {isStaffMobile ? (
+              <>
+                <div className="divider" />
+                <div className="chip-row">
+                  {(["all", ...statusOptions] as const).map((status) => (
+                    <button
+                      key={status}
+                      type="button"
+                      className={`chip ${status === staffStatusFilter ? "active orange" : "light"}`}
+                      onClick={() => setStaffStatusFilter(status)}
+                    >
+                      {status === "all" ? "All Leads" : status.toUpperCase()}
+                    </button>
+                  ))}
+                </div>
+                <div className="divider" />
+                <div className="grid" style={{ gap: 12 }}>
+                  {staffFilteredLeads.length === 0 && (
+                    <div className="muted">No leads yet.</div>
+                  )}
+                  {staffFilteredLeads.map((lead) => (
+                    <div className="mobile-lead-card card soft" key={lead.id}>
+                      <div className="mobile-lead-row">
+                        <div>
+                          <div className="mobile-lead-name">{lead.name}</div>
+                          <div className="mobile-lead-sub">
+                            {lead.parentName ?? "—"}
+                          </div>
+                        </div>
+                        {lead.phone ? (
+                          <a href={`tel:${lead.phone}`}>
+                            <span className="mobile-call-button">📞</span>
+                          </a>
+                        ) : (
+                          <span className="mobile-call-button">—</span>
+                        )}
+                      </div>
+                      <div className="mobile-lead-row">
+                        <span className={`status-pill ${getStatusClass(lead.status)}`}>
+                          {lead.status}
+                        </span>
+                        <span className="mobile-lead-sub">
+                          {lead.phone ?? "No phone"}
+                        </span>
+                      </div>
+                      <div className="mobile-lead-row">
+                        <Link className="chip" href={`/leads/${lead.id}`}>
+                          Open
+                        </Link>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="table-wrapper">
+                  <table>
+                    <thead>
+                      <tr>
+                        {currentUser.role === "admin" && <th>Select</th>}
+                        <th>Candidate</th>
+                        <th>Parent</th>
+                        <th>Phone</th>
+                        <th>Status</th>
+                        <th>Call</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                    {leads.length === 0 && (
+                      <tr>
+                        <td
+                          colSpan={currentUser.role === "admin" ? 7 : 6}
+                          className="muted"
+                        >
+                          No leads yet. Add one above.
+                        </td>
+                      </tr>
+                    )}
+                      {leads.map((lead) => (
+                        <tr key={lead.id}>
+                          {currentUser.role === "admin" && (
+                            <td>
+                              <input
+                                type="checkbox"
+                                checked={selectedLeadIds.includes(lead.id)}
+                                onChange={(event) => {
+                                  setSelectedLeadIds((prev) =>
+                                    event.target.checked
+                                      ? [...prev, lead.id]
+                                      : prev.filter((id) => id !== lead.id)
+                                  );
+                                }}
+                              />
+                            </td>
+                          )}
+                          <td>
+                            <strong>{lead.name}</strong>
+                          </td>
+                          <td>{lead.parentName ?? "—"}</td>
+                          <td>{lead.phone ?? "—"}</td>
+                          <td>
+                            <span className={`status-pill ${getStatusClass(lead.status)}`}>
+                              {lead.status}
+                            </span>
+                          </td>
+                          <td>
+                            {lead.phone ? (
+                              <a href={`tel:${lead.phone}`}>
+                                <button className="blue" type="button">
+                                  Call
+                                </button>
+                              </a>
+                            ) : (
+                              "—"
+                            )}
+                          </td>
+                          <td>
+                            <Link className="ghost" href={`/leads/${lead.id}`}>
+                              View
+                            </Link>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="mobile-list">
+                  {leads.length === 0 && (
+                    <div className="muted">No leads yet. Add one above.</div>
+                  )}
+                  {leads.map((lead) => (
+                    <div className="mobile-card" key={lead.id}>
+                      <div className="mobile-card-title">{lead.name}</div>
+                      <div className="muted">{lead.parentName ?? "—"}</div>
+                      <div className="mobile-card-row">
+                        <span>{lead.phone ?? "—"}</span>
+                        <span className={`status-pill ${getStatusClass(lead.status)}`}>
+                          {lead.status}
+                        </span>
+                      </div>
+                      <div className="actions" style={{ marginTop: 8 }}>
+                        {lead.phone && (
+                          <a href={`tel:${lead.phone}`}>
+                            <button className="blue" type="button">
+                              Tap to call
+                            </button>
+                          </a>
+                        )}
+                        <Link className="chip" href={`/leads/${lead.id}`}>
+                          View
+                        </Link>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+
+            <div className="actions" style={{ marginTop: 12 }}>
+              <button
+                className="secondary"
+                type="button"
+                disabled={page <= 1}
+                onClick={() => setPage((prev) => Math.max(1, prev - 1))}
+              >
+                Prev
+              </button>
+              <span className="muted">
+                Page {page} of {Math.max(1, Math.ceil(total / pageSize))}
+              </span>
+              <button
+                className="secondary"
+                type="button"
+                disabled={page >= Math.ceil(total / pageSize)}
+                onClick={() =>
+                  setPage((prev) =>
+                    Math.min(prev + 1, Math.ceil(total / pageSize))
+                  )
+                }
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
