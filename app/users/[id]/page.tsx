@@ -164,7 +164,7 @@ export default function UserEditPage() {
                     }))
                   }
                 >
-                  <option value="staff">Staff</option>
+                  <option value="staff">Counselor</option>
                   <option value="admin">Admin</option>
                 </select>
               </div>

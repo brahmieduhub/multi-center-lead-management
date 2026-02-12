@@ -193,6 +193,7 @@ const mapRow = (row: any): Lead => ({
   schoolName: row.school_name ?? null,
   name: row.name,
   gender: row.gender ?? null,
+  email: row.email ?? null,
   phone: row.phone ?? null,
   parentName: row.parent_name ?? null,
   status: row.status,
@@ -439,6 +440,7 @@ export const createLead = async (input: LeadInput): Promise<Lead> => {
           : input.schoolName ?? null,
       name: input.name,
       gender: input.gender ?? null,
+      email: input.email ?? null,
       phone: input.phone ?? null,
       parentName: input.parentName ?? null,
       status,
@@ -465,6 +467,7 @@ export const createLead = async (input: LeadInput): Promise<Lead> => {
       school_id,
       name,
       gender,
+      email,
       phone,
       parent_name,
       status,
@@ -473,13 +476,14 @@ export const createLead = async (input: LeadInput): Promise<Lead> => {
       comments,
       assigned_user_id
     )
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
     RETURNING *;
   `,
     [
       schoolId,
       input.name,
       input.gender ?? null,
+      input.email ?? null,
       input.phone ?? null,
       input.parentName ?? null,
       status,
@@ -523,6 +527,7 @@ export const updateLead = async (
           : input.schoolName ?? null,
       name: input.name,
       gender: input.gender ?? null,
+      email: input.email ?? existing.email ?? null,
       phone: input.phone ?? null,
       parentName: input.parentName ?? null,
       status,
@@ -553,21 +558,23 @@ export const updateLead = async (
     SET school_id = $1,
         name = $2,
         gender = $3,
-        phone = $4,
-        parent_name = $5,
-        status = $6,
-        followup_date = $7,
-        source_of_data = $8,
-        comments = $9,
-        assigned_user_id = $10,
+        email = $4,
+        phone = $5,
+        parent_name = $6,
+        status = $7,
+        followup_date = $8,
+        source_of_data = $9,
+        comments = $10,
+        assigned_user_id = $11,
         updated_at = NOW()
-    WHERE id = $11
+    WHERE id = $12
     RETURNING *;
   `,
     [
       schoolId,
       input.name,
       input.gender ?? null,
+      input.email ?? existing.email ?? null,
       input.phone ?? null,
       input.parentName ?? null,
       status,

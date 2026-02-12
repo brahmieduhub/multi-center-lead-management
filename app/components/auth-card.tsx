@@ -69,7 +69,8 @@ export const AuthCard = ({ auth, title = "Sign in" }: AuthCardProps) => {
         <div>
           <strong>{currentUser.name}</strong>
           <div className="muted">
-            {currentUser.email} • {currentUser.role.toUpperCase()}
+            {currentUser.email} •{" "}
+            {(currentUser.role === "staff" ? "COUNSELOR" : currentUser.role.toUpperCase())}
           </div>
         </div>
         <button className="secondary" type="button" onClick={auth.handleLogout}>

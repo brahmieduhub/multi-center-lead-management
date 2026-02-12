@@ -234,21 +234,10 @@ export default function LeadsPage() {
           ? record.gender.toLowerCase()
           : undefined;
         return {
-          schoolName: record.school || record.schoolname || undefined,
           name: record.name ?? "",
-          gender:
-            genderValue === "male" || genderValue === "female"
-              ? genderValue
-              : undefined,
-          phone: record.phone || undefined,
-          parentName: record.parentname || undefined,
-          status: (record.status || undefined) as LeadStatus | undefined,
-          followupDate: record.followupdate || undefined,
-          sourceOfData: record.sourceofdata || undefined,
-          comments: record.comments || undefined,
-          assignedUserId: record.assigneduserid
-            ? Number(record.assigneduserid)
-            : importAssignUserId ?? null
+          phone: record.phonenumber || record.phone || undefined,
+          parentName: record.fathername || record.parentname || undefined,
+          assignedUserId: importAssignUserId ?? null
         };
       });
 
@@ -638,10 +627,10 @@ export default function LeadsPage() {
                     )
                   }
                 >
-                  <option value="">Select staff</option>
+                  <option value="">Select counselor</option>
                   {users.map((user) => (
                     <option key={user.id} value={user.id}>
-                      {user.name} ({user.role})
+                      {user.name} ({user.role === "staff" ? "counselor" : user.role})
                     </option>
                   ))}
                 </select>
@@ -664,10 +653,7 @@ export default function LeadsPage() {
               <p className="muted" style={{ marginTop: 16 }}>
                 Upload a CSV from Excel or Google Sheets. Columns supported:
                 <br />
-                <strong>
-                  school, name, gender, phone, parentName, status, followupDate,
-                  sourceOfData, comments, assignedUserId
-                </strong>
+                <strong>name, fatherName, phoneNumber</strong>
               </p>
               <div style={{ maxWidth: 320, marginBottom: 12 }}>
                 <label>Assign imported leads to</label>
@@ -682,7 +668,7 @@ export default function LeadsPage() {
                   <option value="">Use CSV assignedUserId</option>
                   {users.map((user) => (
                     <option key={user.id} value={user.id}>
-                      {user.name} ({user.role})
+                      {user.name} ({user.role === "staff" ? "counselor" : user.role})
                     </option>
                   ))}
                 </select>

@@ -8,6 +8,7 @@ export type Lead = {
   schoolName?: string | null;
   name: string;
   gender: "male" | "female" | null;
+  email: string | null;
   phone: string | null;
   parentName: string | null;
   status: LeadStatus;
@@ -25,6 +26,7 @@ export type LeadInput = {
   schoolName?: string;
   name: string;
   gender?: "male" | "female";
+  email?: string;
   phone?: string;
   parentName?: string;
   status?: LeadStatus;
@@ -134,6 +136,7 @@ export const normalizeLeadInput = (payload: unknown) => {
       schoolName: toOptionalString(data.schoolName),
       name,
       gender: genderValue,
+      email: toOptionalString(data.email),
       phone: toOptionalString(data.phone),
       parentName: toOptionalString(data.parentName),
       status: statusValue,

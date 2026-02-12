@@ -109,7 +109,7 @@ export default function UsersPage() {
                 >
                   <option value="">All</option>
                   <option value="admin">Admin</option>
-                  <option value="staff">Staff</option>
+                  <option value="staff">Counselor</option>
                 </select>
               </div>
               <div>
@@ -182,7 +182,7 @@ export default function UsersPage() {
                   <tr key={user.id}>
                     <td>{user.name}</td>
                     <td>{user.email}</td>
-                    <td>{user.role}</td>
+                    <td>{user.role === "staff" ? "counselor" : user.role}</td>
                     <td>{new Date(user.createdAt).toLocaleDateString()}</td>
                     <td>
                       <Link className="ghost" href={`/users/${user.id}`}>
