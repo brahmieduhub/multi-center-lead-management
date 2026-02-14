@@ -112,7 +112,7 @@ export default function UserEditPage() {
           <Link className="chip" href="/users">
             Back to Users
           </Link>
-          <Link className="chip" href="/">
+          <Link className="chip" href="/leads">
             Dashboard
           </Link>
         </div>

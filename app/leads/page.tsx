@@ -353,7 +353,7 @@ export default function LeadsPage() {
           <p className="page-subtitle">Storage: {storage}</p>
         </div>
         <div className="actions">
-          <Link className="chip" href="/">
+          <Link className="chip" href="/leads">
             Dashboard
           </Link>
           {currentUser?.role === "admin" && (

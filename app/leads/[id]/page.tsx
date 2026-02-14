@@ -332,6 +332,17 @@ export default function LeadDetailPage() {
       setNotInterestedRemarks("");
       setCallFreeNotes("");
       await loadInteractions();
+      if (isStaffMobile) {
+        const response = await fetch(`/api/leads/next?currentId=${leadId}`);
+        if (response.ok) {
+          const payload = await readJson<{ data?: Lead | null }>(response);
+          if (payload?.data?.id) {
+            router.push(`/leads/${payload.data.id}`);
+            return;
+          }
+        }
+        router.push("/leads");
+      }
     } catch (err) {
       setInteractionError(
         err instanceof Error ? err.message : "Unknown error"
@@ -353,7 +364,7 @@ export default function LeadDetailPage() {
           <Link className="chip" href="/leads">
             Back to Leads
           </Link>
-          <Link className="chip" href="/">
+          <Link className="chip" href="/leads">
             Dashboard
           </Link>
         </div>

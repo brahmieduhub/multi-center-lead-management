@@ -63,7 +63,7 @@ export default function UsersPage() {
           <p className="muted">Admin-only management</p>
         </div>
         <div className="actions">
-          <Link className="chip" href="/">
+          <Link className="chip" href="/leads">
             Dashboard
           </Link>
           <Link className="chip" href="/leads">

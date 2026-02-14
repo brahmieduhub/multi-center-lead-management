@@ -358,6 +358,44 @@ export type SavedQuery = {
   updatedAt: string;
 };
 
+export const getNextLeadForUser = async (
+  currentLeadId: number,
+  assignedUserId: number
+): Promise<Lead | null> => {
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    const ordered = store.leads
+      .filter((lead) => lead.assignedUserId === assignedUserId)
+      .sort((a, b) => b.id - a.id);
+    const idx = ordered.findIndex((lead) => lead.id === currentLeadId);
+    if (idx === -1 || idx + 1 >= ordered.length) {
+      return null;
+    }
+    return ordered[idx + 1];
+  }
+
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) {
+    throw new Error("Database not configured");
+  }
+  const result = await pool.query(
+    `
+    SELECT *
+    FROM leads
+    WHERE assigned_user_id = $1
+      AND id < $2
+    ORDER BY id DESC
+    LIMIT 1;
+  `,
+    [assignedUserId, currentLeadId]
+  );
+  if (result.rows.length === 0) {
+    return null;
+  }
+  return mapRow(result.rows[0]);
+};
+
 export const listLeads = async (filters: LeadFilters = {}): Promise<Lead[]> => {
   if (!hasPostgres()) {
     const store = getMemoryStore();

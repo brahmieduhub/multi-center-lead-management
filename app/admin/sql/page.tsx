@@ -144,7 +144,7 @@ export default function AdminSqlPage() {
           <p className="page-subtitle">Admin-only query runner</p>
         </div>
         <div className="actions">
-          <Link className="chip" href="/">
+          <Link className="chip" href="/leads">
             Dashboard
           </Link>
           <Link className="chip" href="/leads">
