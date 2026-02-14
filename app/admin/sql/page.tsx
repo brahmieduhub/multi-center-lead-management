@@ -198,7 +198,11 @@ export default function AdminSqlPage() {
               style={{ fontFamily: "monospace" }}
             />
             <div className="actions">
-              <button className="primary" type="button" onClick={runQuery}>
+              <button
+                className="primary"
+                type="button"
+                onClick={() => runQuery()}
+              >
                 Run query
               </button>
               <button
