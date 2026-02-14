@@ -2,8 +2,8 @@ import "./globals.css";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Lead CRM",
-  description: "Simple lead CRUD app"
+  title: "Brahmi EduHUB Services",
+  description: "Brahmi EduHUB Services"
 };
 
 export default function RootLayout({

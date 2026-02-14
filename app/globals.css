@@ -405,9 +405,10 @@ button.blue {
 }
 
 .interaction-item {
-  background: #f8fafc;
+  background: #eef2f7;
   border-radius: 14px;
   padding: 12px 14px;
+  border: 1px solid #e5e7eb;
 }
 
 .interaction-meta {
@@ -657,6 +658,11 @@ th {
 
   .mobile-staff .field-readonly {
     background: #111827;
+  }
+
+  .mobile-staff .interaction-item {
+    background: #111827;
+    border-color: #374151;
   }
 
   .mobile-staff .field-readonly strong {

@@ -281,13 +281,35 @@ export default function LeadDetailPage() {
       const composedNotes =
         interactionForm.type === "call" ? buildCallNotes() : interactionForm.notes;
       const notesToSend = composedNotes || interactionForm.notes;
+      const followupForInteraction =
+        callLevel === "not_connected"
+          ? notConnectedFollowup
+          : connectedOption === "interested" || connectedOption === "callback"
+            ? interestedFollowup
+            : "";
       if (notesToSend.trim().length > 0) {
         const response = await fetch(`/api/leads/${leadId}/interactions`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             type: interactionForm.type,
-            notes: notesToSend
+            notes: notesToSend,
+            callLevel: callLevel || undefined,
+            connectedOption: connectedOption || undefined,
+            stream: interestedStream || undefined,
+            interestLevel: interestLevel || undefined,
+            nextAction: nextAction || undefined,
+            followupDate: followupForInteraction || undefined,
+            remarks:
+              connectedOption === "interested"
+                ? interestedRemarks || undefined
+                : connectedOption === "not_interested"
+                  ? notInterestedRemarks || undefined
+                  : undefined,
+            notInterestedReason:
+              connectedOption === "not_interested"
+                ? notInterestedReason || undefined
+                : undefined
           })
         });
 

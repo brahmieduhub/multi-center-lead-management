@@ -56,6 +56,8 @@ export default function LeadsPage() {
   const [staffStatusFilter, setStaffStatusFilter] = useState<LeadStatus | "all">(
     "all"
   );
+  const [staffSearch, setStaffSearch] = useState("");
+  const [adminSearch, setAdminSearch] = useState("");
 
   const loadLeads = async () => {
     if (!currentUser) {
@@ -234,6 +236,7 @@ export default function LeadsPage() {
           ? record.gender.toLowerCase()
           : undefined;
         return {
+          schoolName: record.school || record.schoolname || undefined,
           name: record.name ?? "",
           phone: record.phonenumber || record.phone || undefined,
           parentName: record.fathername || record.parentname || undefined,
@@ -288,10 +291,56 @@ export default function LeadsPage() {
     }
   };
 
-  const staffFilteredLeads =
-    isStaffMobile && staffStatusFilter !== "all"
-      ? leads.filter((lead) => lead.status === staffStatusFilter)
-      : leads;
+  const handleCleanup = async (deleteSchools: boolean) => {
+    if (!confirm("Delete all leads and interactions?")) {
+      return;
+    }
+    if (
+      deleteSchools &&
+      !confirm("Also delete all schools? This cannot be undone.")
+    ) {
+      return;
+    }
+    const response = await fetch("/api/leads/cleanup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ deleteSchools })
+    });
+    if (response.ok) {
+      await loadLeads();
+      loadSchools();
+    }
+  };
+
+  const staffFilteredLeads = isStaffMobile
+    ? leads.filter((lead) => {
+        if (staffStatusFilter !== "all" && lead.status !== staffStatusFilter) {
+          return false;
+        }
+        if (!staffSearch.trim()) {
+          return true;
+        }
+        const query = staffSearch.trim().toLowerCase();
+        return (
+          lead.name.toLowerCase().includes(query) ||
+          (lead.parentName ?? "").toLowerCase().includes(query) ||
+          (lead.phone ?? "").toLowerCase().includes(query)
+        );
+      })
+    : leads;
+  const adminFilteredLeads = !isStaffMobile
+    ? leads.filter((lead) => {
+        if (!adminSearch.trim()) {
+          return true;
+        }
+        const query = adminSearch.trim().toLowerCase();
+        return (
+          lead.name.toLowerCase().includes(query) ||
+          (lead.parentName ?? "").toLowerCase().includes(query) ||
+          (lead.phone ?? "").toLowerCase().includes(query)
+        );
+      })
+    : leads;
 
   return (
     <div
@@ -308,9 +357,17 @@ export default function LeadsPage() {
             Dashboard
           </Link>
           {currentUser?.role === "admin" && (
-            <Link className="chip" href="/users">
-              Users
-            </Link>
+            <>
+              <Link className="chip" href="/reports/eod">
+                EOD Report
+              </Link>
+              <Link className="chip" href="/admin/sql">
+                SQL Console
+              </Link>
+              <Link className="chip" href="/users">
+                Users
+              </Link>
+            </>
           )}
         </div>
       </div>
@@ -653,7 +710,7 @@ export default function LeadsPage() {
               <p className="muted" style={{ marginTop: 16 }}>
                 Upload a CSV from Excel or Google Sheets. Columns supported:
                 <br />
-                <strong>name, fatherName, phoneNumber</strong>
+                <strong>school, name, fatherName, phoneNumber</strong>
               </p>
               <div style={{ maxWidth: 320, marginBottom: 12 }}>
                 <label>Assign imported leads to</label>
@@ -685,6 +742,30 @@ export default function LeadsPage() {
             </details>
           )}
 
+          {currentUser.role === "admin" && (
+            <details className="card">
+              <summary style={{ cursor: "pointer", fontWeight: 600 }}>
+                Data cleanup
+              </summary>
+              <div className="actions" style={{ marginTop: 16 }}>
+                <button
+                  className="secondary"
+                  type="button"
+                  onClick={() => handleCleanup(false)}
+                >
+                  Delete all leads
+                </button>
+                <button
+                  className="secondary"
+                  type="button"
+                  onClick={() => handleCleanup(true)}
+                >
+                  Delete leads + schools
+                </button>
+              </div>
+            </details>
+          )}
+
           <div className="card">
             <div className="actions" style={{ justifyContent: "space-between" }}>
               <h2 style={{ margin: 0 }}>Lead List</h2>
@@ -693,6 +774,14 @@ export default function LeadsPage() {
 
             {isStaffMobile ? (
               <>
+                <div className="divider" />
+                <div className="actions" style={{ marginTop: 4 }}>
+                  <input
+                    placeholder="Search name, parent, phone"
+                    value={staffSearch}
+                    onChange={(event) => setStaffSearch(event.target.value)}
+                  />
+                </div>
                 <div className="divider" />
                 <div className="chip-row">
                   {(["all", ...statusOptions] as const).map((status) => (
@@ -747,11 +836,50 @@ export default function LeadsPage() {
               </>
             ) : (
               <>
+                <div className="actions" style={{ marginTop: 12 }}>
+                  <input
+                    placeholder="Filter by name, parent, phone"
+                    value={adminSearch}
+                    onChange={(event) => setAdminSearch(event.target.value)}
+                  />
+                </div>
                 <div className="table-wrapper">
                   <table>
                     <thead>
                       <tr>
-                        {currentUser.role === "admin" && <th>Select</th>}
+                        {currentUser.role === "admin" && (
+                          <th>
+                            <input
+                              type="checkbox"
+                              checked={
+                                adminFilteredLeads.length > 0 &&
+                                adminFilteredLeads.every((lead) =>
+                                  selectedLeadIds.includes(lead.id)
+                                )
+                              }
+                              onChange={(event) => {
+                                if (event.target.checked) {
+                                  setSelectedLeadIds((prev) => {
+                                    const next = new Set(prev);
+                                    adminFilteredLeads.forEach((lead) =>
+                                      next.add(lead.id)
+                                    );
+                                    return Array.from(next);
+                                  });
+                                } else {
+                                  setSelectedLeadIds((prev) =>
+                                    prev.filter(
+                                      (id) =>
+                                        !adminFilteredLeads.some(
+                                          (lead) => lead.id === id
+                                        )
+                                    )
+                                  );
+                                }
+                              }}
+                            />
+                          </th>
+                        )}
                         <th>Candidate</th>
                         <th>Parent</th>
                         <th>Phone</th>
@@ -761,17 +889,17 @@ export default function LeadsPage() {
                       </tr>
                     </thead>
                     <tbody>
-                    {leads.length === 0 && (
+                    {adminFilteredLeads.length === 0 && (
                       <tr>
                         <td
                           colSpan={currentUser.role === "admin" ? 7 : 6}
                           className="muted"
                         >
-                          No leads yet. Add one above.
+                          No leads found.
                         </td>
                       </tr>
                     )}
-                      {leads.map((lead) => (
+                      {adminFilteredLeads.map((lead) => (
                         <tr key={lead.id}>
                           {currentUser.role === "admin" && (
                             <td>

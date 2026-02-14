@@ -62,6 +62,6 @@ export const POST = async (request: Request, { params }: Params) => {
     return NextResponse.json({ error }, { status: 400 });
   }
 
-  const interaction = await addInteraction(id, value);
+  const interaction = await addInteraction(id, value, user.id);
   return NextResponse.json({ data: interaction });
 };

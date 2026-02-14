@@ -46,12 +46,29 @@ export type Interaction = {
   leadId: number;
   type: InteractionType;
   notes: string;
+  userId?: number | null;
+  callLevel?: string | null;
+  connectedOption?: string | null;
+  stream?: string | null;
+  interestLevel?: string | null;
+  nextAction?: string | null;
+  followupDate?: string | null;
+  remarks?: string | null;
+  notInterestedReason?: string | null;
   createdAt: string;
 };
 
 export type InteractionInput = {
   type: InteractionType;
   notes: string;
+  callLevel?: string;
+  connectedOption?: string;
+  stream?: string;
+  interestLevel?: string;
+  nextAction?: string;
+  followupDate?: string;
+  remarks?: string;
+  notInterestedReason?: string;
 };
 
 export type User = {
@@ -169,10 +186,21 @@ export const normalizeInteractionInput = (payload: unknown) => {
     return { error: "Notes are required" };
   }
 
+  const followupRaw = toOptionalString(data.followupDate);
+  const followupDate = followupRaw && followupRaw.length > 0 ? followupRaw : undefined;
+
   return {
     value: {
       type: typeValue,
-      notes
+      notes,
+      callLevel: toOptionalString(data.callLevel),
+      connectedOption: toOptionalString(data.connectedOption),
+      stream: toOptionalString(data.stream),
+      interestLevel: toOptionalString(data.interestLevel),
+      nextAction: toOptionalString(data.nextAction),
+      followupDate,
+      remarks: toOptionalString(data.remarks),
+      notInterestedReason: toOptionalString(data.notInterestedReason)
     } satisfies InteractionInput
   };
 };

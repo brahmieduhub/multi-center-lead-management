@@ -172,8 +172,54 @@ const ensureTable = async () => {
       lead_id INTEGER NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
       type TEXT NOT NULL,
       notes TEXT NOT NULL,
+      user_id INTEGER REFERENCES users(id),
+      call_level TEXT,
+      connected_option TEXT,
+      stream TEXT,
+      interest_level TEXT,
+      next_action TEXT,
+      followup_date DATE,
+      remarks TEXT,
+      not_interested_reason TEXT,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+  `);
+
+  await pool.query(`
+    ALTER TABLE lead_interactions
+    ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users(id);
+  `);
+  await pool.query(`
+    ALTER TABLE lead_interactions
+    ADD COLUMN IF NOT EXISTS call_level TEXT;
+  `);
+  await pool.query(`
+    ALTER TABLE lead_interactions
+    ADD COLUMN IF NOT EXISTS connected_option TEXT;
+  `);
+  await pool.query(`
+    ALTER TABLE lead_interactions
+    ADD COLUMN IF NOT EXISTS stream TEXT;
+  `);
+  await pool.query(`
+    ALTER TABLE lead_interactions
+    ADD COLUMN IF NOT EXISTS interest_level TEXT;
+  `);
+  await pool.query(`
+    ALTER TABLE lead_interactions
+    ADD COLUMN IF NOT EXISTS next_action TEXT;
+  `);
+  await pool.query(`
+    ALTER TABLE lead_interactions
+    ADD COLUMN IF NOT EXISTS followup_date DATE;
+  `);
+  await pool.query(`
+    ALTER TABLE lead_interactions
+    ADD COLUMN IF NOT EXISTS remarks TEXT;
+  `);
+  await pool.query(`
+    ALTER TABLE lead_interactions
+    ADD COLUMN IF NOT EXISTS not_interested_reason TEXT;
   `);
 
   await pool.query(`
@@ -183,6 +229,16 @@ const ensureTable = async () => {
       token_hash TEXT NOT NULL UNIQUE,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       expires_at TIMESTAMPTZ NOT NULL
+    );
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS admin_saved_queries (
+      id SERIAL PRIMARY KEY,
+      name TEXT NOT NULL UNIQUE,
+      sql TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
   `);
 };
@@ -215,6 +271,17 @@ const mapInteractionRow = (row: any): Interaction => ({
   leadId: Number(row.lead_id),
   type: row.type,
   notes: row.notes,
+  userId: row.user_id ?? null,
+  callLevel: row.call_level ?? null,
+  connectedOption: row.connected_option ?? null,
+  stream: row.stream ?? null,
+  interestLevel: row.interest_level ?? null,
+  nextAction: row.next_action ?? null,
+  followupDate: row.followup_date
+    ? new Date(row.followup_date).toISOString().slice(0, 10)
+    : null,
+  remarks: row.remarks ?? null,
+  notInterestedReason: row.not_interested_reason ?? null,
   createdAt: row.created_at ? new Date(row.created_at).toISOString() : ""
 });
 
@@ -237,6 +304,58 @@ type LeadFilters = {
   followupDate?: string;
   limit?: number;
   offset?: number;
+};
+
+export type EodReport = {
+  date: string;
+  schoolId?: number | null;
+  userId?: number | null;
+  totalLeads: number;
+  positives: number;
+  warmLeads: number;
+  notLifting: number;
+  notInterested: number;
+  campusVisits: number;
+  wrongNo: number;
+};
+
+export type EodInteractionRow = {
+  id: number;
+  leadId: number;
+  leadName: string;
+  parentName: string | null;
+  phone: string | null;
+  schoolId: number | null;
+  schoolName: string | null;
+  leadStatus: LeadStatus;
+  userId: number | null;
+  userName: string | null;
+  type: string;
+  notes: string;
+  callLevel: string | null;
+  connectedOption: string | null;
+  stream: string | null;
+  interestLevel: string | null;
+  nextAction: string | null;
+  followupDate: string | null;
+  remarks: string | null;
+  notInterestedReason: string | null;
+  createdAt: string;
+};
+
+export type RawSqlResult = {
+  command: string;
+  rowCount: number;
+  fields: string[];
+  rows: Record<string, unknown>[];
+};
+
+export type SavedQuery = {
+  id: number;
+  name: string;
+  sql: string;
+  createdAt: string;
+  updatedAt: string;
 };
 
 export const listLeads = async (filters: LeadFilters = {}): Promise<Lead[]> => {
@@ -616,6 +735,33 @@ export const deleteLead = async (id: number): Promise<boolean> => {
   return (result.rowCount ?? 0) > 0;
 };
 
+export const deleteAllLeads = async (options?: { deleteSchools?: boolean }) => {
+  const deleteSchools = options?.deleteSchools ?? false;
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    store.interactions = [];
+    store.leads = [];
+    if (deleteSchools) {
+      store.schools = [];
+      store.nextSchoolId = 1;
+    }
+    store.nextId = 1;
+    store.nextInteractionId = 1;
+    return;
+  }
+
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) {
+    return;
+  }
+  await pool.query(`DELETE FROM lead_interactions;`);
+  await pool.query(`DELETE FROM leads;`);
+  if (deleteSchools) {
+    await pool.query(`DELETE FROM schools;`);
+  }
+};
+
 export const listInteractions = async (
   leadId: number
 ): Promise<Interaction[]> => {
@@ -641,6 +787,339 @@ export const listInteractions = async (
     [leadId]
   );
   return result.rows.map(mapInteractionRow);
+};
+
+export const getEodReport = async ({
+  date,
+  schoolId,
+  userId,
+  timeZone
+}: {
+  date: string;
+  schoolId?: number | null;
+  userId?: number | null;
+  timeZone: string;
+}): Promise<EodReport> => {
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    const interactions = store.interactions.filter((interaction) => {
+      const createdDate = interaction.createdAt
+        ? new Date(interaction.createdAt).toLocaleDateString("en-CA", {
+            timeZone
+          })
+        : null;
+      const lead = store.leads.find((item) => item.id === interaction.leadId);
+      return (
+        createdDate === date &&
+        (!schoolId || lead?.schoolId === schoolId) &&
+        (!userId || interaction.userId === userId)
+      );
+    });
+
+    const uniqueLeads = new Set(interactions.map((i) => i.leadId));
+    const countBy = (predicate: (i: Interaction) => boolean) =>
+      interactions.filter(predicate).length;
+
+    return {
+      date,
+      schoolId: schoolId ?? null,
+      userId: userId ?? null,
+      totalLeads: uniqueLeads.size,
+      positives: countBy((i) => i.interestLevel === "Positive"),
+      warmLeads: countBy((i) => i.interestLevel === "Warm"),
+      notLifting: countBy((i) => i.callLevel === "not_connected"),
+      notInterested: countBy((i) => i.connectedOption === "not_interested"),
+      campusVisits: countBy((i) => i.nextAction === "Walk in"),
+      wrongNo: countBy((i) => i.callLevel === "wrong_number")
+    };
+  }
+
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) {
+    throw new Error("Database not configured");
+  }
+
+  const params: Array<string | number | null> = [date, timeZone];
+  const filters: string[] = [
+    `(lead_interactions.created_at AT TIME ZONE $2)::date = $1`
+  ];
+
+  if (schoolId) {
+    params.push(schoolId);
+    filters.push(`leads.school_id = $${params.length}`);
+  }
+
+  if (userId) {
+    params.push(userId);
+    filters.push(`lead_interactions.user_id = $${params.length}`);
+  }
+
+  const whereClause = `WHERE ${filters.join(" AND ")}`;
+
+  const result = await pool.query(
+    `
+    SELECT
+      COUNT(DISTINCT lead_interactions.lead_id)::int AS total_leads,
+      COUNT(*) FILTER (WHERE lead_interactions.interest_level = 'Positive')::int AS positives,
+      COUNT(*) FILTER (WHERE lead_interactions.interest_level = 'Warm')::int AS warm_leads,
+      COUNT(*) FILTER (WHERE lead_interactions.call_level = 'not_connected')::int AS not_lifting,
+      COUNT(*) FILTER (WHERE lead_interactions.connected_option = 'not_interested')::int AS not_interested,
+      COUNT(*) FILTER (WHERE lead_interactions.next_action = 'Walk in')::int AS campus_visits,
+      COUNT(*) FILTER (WHERE lead_interactions.call_level = 'wrong_number')::int AS wrong_no
+    FROM lead_interactions
+    JOIN leads ON leads.id = lead_interactions.lead_id
+    ${whereClause};
+  `,
+    params
+  );
+
+  const row = result.rows[0] ?? {};
+  return {
+    date,
+    schoolId: schoolId ?? null,
+    userId: userId ?? null,
+    totalLeads: Number(row.total_leads ?? 0),
+    positives: Number(row.positives ?? 0),
+    warmLeads: Number(row.warm_leads ?? 0),
+    notLifting: Number(row.not_lifting ?? 0),
+    notInterested: Number(row.not_interested ?? 0),
+    campusVisits: Number(row.campus_visits ?? 0),
+    wrongNo: Number(row.wrong_no ?? 0)
+  };
+};
+
+export const getEodInteractions = async ({
+  date,
+  schoolId,
+  userId,
+  timeZone
+}: {
+  date: string;
+  schoolId?: number | null;
+  userId?: number | null;
+  timeZone: string;
+}): Promise<EodInteractionRow[]> => {
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    return store.interactions
+      .filter((interaction) => {
+        const createdDate = interaction.createdAt
+          ? new Date(interaction.createdAt).toLocaleDateString("en-CA", {
+              timeZone
+            })
+          : null;
+        const lead = store.leads.find((item) => item.id === interaction.leadId);
+        return (
+          createdDate === date &&
+          (!schoolId || lead?.schoolId === schoolId) &&
+          (!userId || interaction.userId === userId)
+        );
+      })
+      .map((interaction) => {
+        const lead = store.leads.find((item) => item.id === interaction.leadId);
+        const user = interaction.userId
+          ? store.users.find((item) => item.id === interaction.userId)
+          : undefined;
+        const school = lead?.schoolId
+          ? store.schools.find((item) => item.id === lead.schoolId)
+          : undefined;
+        return {
+          id: interaction.id,
+          leadId: interaction.leadId,
+          leadName: lead?.name ?? "Unknown",
+          parentName: lead?.parentName ?? null,
+          phone: lead?.phone ?? null,
+          schoolId: lead?.schoolId ?? null,
+          schoolName: school?.name ?? null,
+          leadStatus: lead?.status ?? "new",
+          userId: interaction.userId ?? null,
+          userName: user?.name ?? null,
+          type: interaction.type,
+          notes: interaction.notes,
+          callLevel: interaction.callLevel ?? null,
+          connectedOption: interaction.connectedOption ?? null,
+          stream: interaction.stream ?? null,
+          interestLevel: interaction.interestLevel ?? null,
+          nextAction: interaction.nextAction ?? null,
+          followupDate: interaction.followupDate ?? null,
+          remarks: interaction.remarks ?? null,
+          notInterestedReason: interaction.notInterestedReason ?? null,
+          createdAt: interaction.createdAt
+        };
+      })
+      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+  }
+
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) {
+    throw new Error("Database not configured");
+  }
+
+  const params: Array<string | number | null> = [date, timeZone];
+  const filters: string[] = [
+    `(lead_interactions.created_at AT TIME ZONE $2)::date = $1`
+  ];
+
+  if (schoolId) {
+    params.push(schoolId);
+    filters.push(`leads.school_id = $${params.length}`);
+  }
+
+  if (userId) {
+    params.push(userId);
+    filters.push(`lead_interactions.user_id = $${params.length}`);
+  }
+
+  const whereClause = `WHERE ${filters.join(" AND ")}`;
+
+  const result = await pool.query(
+    `
+    SELECT
+      lead_interactions.id,
+      lead_interactions.lead_id,
+      leads.name AS lead_name,
+      leads.parent_name,
+      leads.phone,
+      leads.school_id,
+      schools.name AS school_name,
+      leads.status AS lead_status,
+      lead_interactions.user_id,
+      users.name AS user_name,
+      lead_interactions.type,
+      lead_interactions.notes,
+      lead_interactions.call_level,
+      lead_interactions.connected_option,
+      lead_interactions.stream,
+      lead_interactions.interest_level,
+      lead_interactions.next_action,
+      lead_interactions.followup_date,
+      lead_interactions.remarks,
+      lead_interactions.not_interested_reason,
+      lead_interactions.created_at
+    FROM lead_interactions
+    JOIN leads ON leads.id = lead_interactions.lead_id
+    LEFT JOIN schools ON schools.id = leads.school_id
+    LEFT JOIN users ON users.id = lead_interactions.user_id
+    ${whereClause}
+    ORDER BY lead_interactions.created_at DESC;
+  `,
+    params
+  );
+
+  return result.rows.map((row: any) => ({
+    id: Number(row.id),
+    leadId: Number(row.lead_id),
+    leadName: row.lead_name,
+    parentName: row.parent_name ?? null,
+    phone: row.phone ?? null,
+    schoolId: row.school_id ?? null,
+    schoolName: row.school_name ?? null,
+    leadStatus: row.lead_status as LeadStatus,
+    userId: row.user_id ?? null,
+    userName: row.user_name ?? null,
+    type: row.type,
+    notes: row.notes,
+    callLevel: row.call_level ?? null,
+    connectedOption: row.connected_option ?? null,
+    stream: row.stream ?? null,
+    interestLevel: row.interest_level ?? null,
+    nextAction: row.next_action ?? null,
+    followupDate: row.followup_date
+      ? new Date(row.followup_date).toISOString().slice(0, 10)
+      : null,
+    remarks: row.remarks ?? null,
+    notInterestedReason: row.not_interested_reason ?? null,
+    createdAt: row.created_at ? new Date(row.created_at).toISOString() : ""
+  }));
+};
+
+export const runRawSql = async (sql: string): Promise<RawSqlResult> => {
+  if (!hasPostgres()) {
+    throw new Error("Database not configured");
+  }
+  const pool = getPool();
+  if (!pool) {
+    throw new Error("Database not configured");
+  }
+  const result = await pool.query(sql);
+  const fields =
+    result.fields?.map((field) => field.name) ??
+    Object.keys(result.rows?.[0] ?? {});
+  return {
+    command: result.command ?? "",
+    rowCount: result.rowCount ?? 0,
+    fields,
+    rows: (result.rows as Record<string, unknown>[]) ?? []
+  };
+};
+
+export const listSavedQueries = async (): Promise<SavedQuery[]> => {
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) {
+    throw new Error("Database not configured");
+  }
+  const result = await pool.query(
+    `
+    SELECT id, name, sql, created_at, updated_at
+    FROM admin_saved_queries
+    ORDER BY name ASC;
+  `
+  );
+  return result.rows.map((row: any) => ({
+    id: Number(row.id),
+    name: row.name,
+    sql: row.sql,
+    createdAt: row.created_at ? new Date(row.created_at).toISOString() : "",
+    updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : ""
+  }));
+};
+
+export const saveSavedQuery = async (
+  name: string,
+  sql: string
+): Promise<SavedQuery> => {
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) {
+    throw new Error("Database not configured");
+  }
+  const result = await pool.query(
+    `
+    INSERT INTO admin_saved_queries (name, sql)
+    VALUES ($1, $2)
+    ON CONFLICT (name)
+    DO UPDATE SET sql = EXCLUDED.sql, updated_at = NOW()
+    RETURNING id, name, sql, created_at, updated_at;
+  `,
+    [name, sql]
+  );
+  const row = result.rows[0];
+  return {
+    id: Number(row.id),
+    name: row.name,
+    sql: row.sql,
+    createdAt: row.created_at ? new Date(row.created_at).toISOString() : "",
+    updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : ""
+  };
+};
+
+export const deleteSavedQuery = async (id: number) => {
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) {
+    throw new Error("Database not configured");
+  }
+  const result = await pool.query(
+    `
+    DELETE FROM admin_saved_queries
+    WHERE id = $1;
+  `,
+    [id]
+  );
+  return (result.rowCount ?? 0) > 0;
 };
 
 export const listSchools = async (): Promise<School[]> => {
@@ -718,7 +1197,8 @@ export const createSchool = async (name: string): Promise<School> => {
 
 export const addInteraction = async (
   leadId: number,
-  input: InteractionInput
+  input: InteractionInput,
+  userId?: number | null
 ): Promise<Interaction> => {
   if (!hasPostgres()) {
     const store = getMemoryStore();
@@ -728,12 +1208,24 @@ export const addInteraction = async (
       leadId,
       type: input.type,
       notes: input.notes,
+      userId: userId ?? null,
+      callLevel: input.callLevel ?? null,
+      connectedOption: input.connectedOption ?? null,
+      stream: input.stream ?? null,
+      interestLevel: input.interestLevel ?? null,
+      nextAction: input.nextAction ?? null,
+      followupDate: input.followupDate ?? null,
+      remarks: input.remarks ?? null,
+      notInterestedReason: input.notInterestedReason ?? null,
       createdAt: now
     };
     store.interactions.unshift(interaction);
     const lead = store.leads.find((item) => item.id === leadId);
     if (lead) {
       lead.lastProcessedAt = now;
+      if (input.followupDate) {
+        lead.followupDate = input.followupDate;
+      }
     }
     return interaction;
   }
@@ -745,11 +1237,37 @@ export const addInteraction = async (
   }
   const result = await pool.query(
     `
-    INSERT INTO lead_interactions (lead_id, type, notes)
-    VALUES ($1, $2, $3)
+    INSERT INTO lead_interactions (
+      lead_id,
+      type,
+      notes,
+      user_id,
+      call_level,
+      connected_option,
+      stream,
+      interest_level,
+      next_action,
+      followup_date,
+      remarks,
+      not_interested_reason
+    )
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
     RETURNING *;
   `,
-    [leadId, input.type, input.notes]
+    [
+      leadId,
+      input.type,
+      input.notes,
+      userId ?? null,
+      input.callLevel ?? null,
+      input.connectedOption ?? null,
+      input.stream ?? null,
+      input.interestLevel ?? null,
+      input.nextAction ?? null,
+      input.followupDate ?? null,
+      input.remarks ?? null,
+      input.notInterestedReason ?? null
+    ]
   );
   await pool.query(
     `
@@ -759,6 +1277,16 @@ export const addInteraction = async (
   `,
     [leadId]
   );
+  if (input.followupDate) {
+    await pool.query(
+      `
+      UPDATE leads
+      SET followup_date = $1
+      WHERE id = $2;
+    `,
+      [input.followupDate, leadId]
+    );
+  }
   return mapInteractionRow(result.rows[0]);
 };
 

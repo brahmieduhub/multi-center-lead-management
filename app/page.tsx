@@ -41,7 +41,7 @@ export default function HomePage() {
           <div className="portal-program-card portal-program-card--culture">
             <div className="portal-card-overlay">
               <h3>Brahmi Kuteram</h3>
-              <p>Dance, Kalariyattu & Tanjore Paintings</p>
+              <p>Dance, Kalaripattu & Tanjore Paintings</p>
             </div>
           </div>
         </section>
@@ -63,7 +63,7 @@ export default function HomePage() {
             </p>
             <button className="portal-cta">Explore Robotics</button>
           </div>
-          <div className="portal-feature-card portal-feature-card--dark">
+          <div className="portal-feature-card">
             <h4>Art & Culture</h4>
             <p>
               Music, dance, and creative programs to enrich cultural learning.
