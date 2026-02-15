@@ -1816,3 +1816,74 @@ export const deleteSession = async (tokenHash: string) => {
     [tokenHash]
   );
 };
+
+export type UserLeadStats = {
+  name: string;
+  new: number;
+  inProgress: number;
+  closed: number;
+  admitted: number;
+  totalLeads: number;
+};
+
+export const getUserLeadStats = async (): Promise<UserLeadStats[]> => {
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    const statsMap = new Map<number, UserLeadStats>();
+
+    for (const lead of store.leads) {
+      if (!lead.assignedUserId) continue;
+      const user = store.users.find((u) => u.id === lead.assignedUserId);
+      if (!user) continue;
+
+      if (!statsMap.has(user.id)) {
+        statsMap.set(user.id, {
+          name: user.name,
+          new: 0,
+          inProgress: 0,
+          closed: 0,
+          admitted: 0,
+          totalLeads: 0
+        });
+      }
+
+      const stats = statsMap.get(user.id)!;
+      stats.totalLeads += 1;
+      if (lead.status === "new") stats.new += 1;
+      else if (lead.status === "in progress") stats.inProgress += 1;
+      else if (lead.status === "closed") stats.closed += 1;
+      else if (lead.status === "admitted") stats.admitted += 1;
+    }
+
+    return Array.from(statsMap.values());
+  }
+
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) {
+    return [];
+  }
+
+  const result = await pool.query(`
+    SELECT 
+      users.name,
+      COUNT(*) FILTER (WHERE status = 'new') AS "new",
+      COUNT(*) FILTER (WHERE status = 'in progress') AS "inProgress",
+      COUNT(*) FILTER (WHERE status = 'closed') AS "closed",
+      COUNT(*) FILTER (WHERE status = 'admitted') AS "admitted",
+      COUNT(*) AS "totalLeads"
+    FROM leads, users
+    WHERE users.id = leads.assigned_user_id
+    GROUP BY assigned_user_id, users.name
+    ORDER BY users.name;
+  `);
+
+  return result.rows.map((row) => ({
+    name: row.name as string,
+    new: Number(row.new),
+    inProgress: Number(row.inProgress),
+    closed: Number(row.closed),
+    admitted: Number(row.admitted),
+    totalLeads: Number(row.totalLeads)
+  }));
+};

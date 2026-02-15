@@ -7,6 +7,7 @@ import { readJson } from "@/app/components/http";
 import { useAuth } from "@/app/components/use-auth";
 import { useIsMobile } from "@/app/components/use-mobile";
 import type { Lead, LeadInput, LeadStatus, School, User } from "@/lib/types";
+import type { UserLeadStats } from "@/lib/db";
 
 const emptyForm: LeadInput = {
   schoolId: null,
@@ -58,6 +59,7 @@ export default function LeadsPage() {
   );
   const [staffSearch, setStaffSearch] = useState("");
   const [adminSearch, setAdminSearch] = useState("");
+  const [userStats, setUserStats] = useState<UserLeadStats[]>([]);
 
   const loadLeads = async () => {
     if (!currentUser) {
@@ -107,6 +109,18 @@ export default function LeadsPage() {
     setUsers(payload?.data ?? []);
   };
 
+  const loadUserStats = async () => {
+    if (!currentUser || currentUser.role !== "admin") {
+      return;
+    }
+    const response = await fetch("/api/leads/stats");
+    if (!response.ok) {
+      return;
+    }
+    const payload = await readJson<{ data?: UserLeadStats[] }>(response);
+    setUserStats(payload?.data ?? []);
+  };
+
   const loadSchools = async () => {
     if (!currentUser) {
       return;
@@ -126,6 +140,7 @@ export default function LeadsPage() {
     loadLeads();
     loadUsers();
     loadSchools();
+    loadUserStats();
   }, [currentUser, page]);
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -386,6 +401,38 @@ export default function LeadsPage() {
       </div>
 
       <AuthCard auth={auth} />
+
+      {currentUser && currentUser.role === "admin" && userStats.length > 0 && (
+        <div className="card">
+          <h2 style={{ marginTop: 0 }}>User Lead Stats</h2>
+          <div className="table-wrapper">
+            <table>
+              <thead>
+                <tr>
+                  <th>User</th>
+                  <th>New</th>
+                  <th>In Progress</th>
+                  <th>Closed</th>
+                  <th>Admitted</th>
+                  <th>Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {userStats.map((stat) => (
+                  <tr key={stat.name}>
+                    <td>{stat.name}</td>
+                    <td>{stat.new}</td>
+                    <td>{stat.inProgress}</td>
+                    <td>{stat.closed}</td>
+                    <td>{stat.admitted}</td>
+                    <td><strong>{stat.totalLeads}</strong></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {currentUser && (
         <>
