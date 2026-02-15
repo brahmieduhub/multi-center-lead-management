@@ -238,6 +238,7 @@ export default function LeadsPage() {
         return {
           schoolName: record.school || record.schoolname || undefined,
           name: record.name ?? "",
+          gender: genderValue,
           phone: record.phonenumber || record.phone || undefined,
           parentName: record.fathername || record.parentname || undefined,
           assignedUserId: importAssignUserId ?? null
@@ -341,6 +342,12 @@ export default function LeadsPage() {
         );
       })
     : leads;
+
+  const getAssignedUserName = (userId: number | null) => {
+    if (!userId) return "—";
+    const user = users.find((u) => u.id === userId);
+    return user?.name ?? "—";
+  };
 
   return (
     <div
@@ -888,9 +895,9 @@ export default function LeadsPage() {
                         )}
                         <th>Candidate</th>
                         <th>Parent</th>
-                        <th>Phone</th>
+                        <th>School</th>
                         <th>Status</th>
-                        <th>Call</th>
+                        <th>Assigned To</th>
                         <th>Actions</th>
                       </tr>
                     </thead>
@@ -926,22 +933,14 @@ export default function LeadsPage() {
                             <strong>{lead.name}</strong>
                           </td>
                           <td>{lead.parentName ?? "—"}</td>
-                          <td>{lead.phone ?? "—"}</td>
+                          <td>{lead.schoolName ?? "—"}</td>
                           <td>
                             <span className={`status-pill ${getStatusClass(lead.status)}`}>
                               {lead.status}
                             </span>
                           </td>
                           <td>
-                            {lead.phone ? (
-                              <a href={`tel:${lead.phone}`}>
-                                <button className="blue" type="button">
-                                  Call
-                                </button>
-                              </a>
-                            ) : (
-                              "—"
-                            )}
+                            {getAssignedUserName(lead.assignedUserId)}
                           </td>
                           <td>
                             <Link className="ghost" href={`/leads/${lead.id}`}>
@@ -963,19 +962,12 @@ export default function LeadsPage() {
                       <div className="mobile-card-title">{lead.name}</div>
                       <div className="muted">{lead.parentName ?? "—"}</div>
                       <div className="mobile-card-row">
-                        <span>{lead.phone ?? "—"}</span>
+                        <span>{getAssignedUserName(lead.assignedUserId)}</span>
                         <span className={`status-pill ${getStatusClass(lead.status)}`}>
                           {lead.status}
                         </span>
                       </div>
                       <div className="actions" style={{ marginTop: 8 }}>
-                        {lead.phone && (
-                          <a href={`tel:${lead.phone}`}>
-                            <button className="blue" type="button">
-                              Tap to call
-                            </button>
-                          </a>
-                        )}
                         <Link className="chip" href={`/leads/${lead.id}`}>
                           View
                         </Link>
