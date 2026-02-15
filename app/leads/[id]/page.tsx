@@ -839,6 +839,8 @@ export default function LeadDetailPage() {
                               <option value="">Select</option>
                               <option value="MPC">MPC</option>
                               <option value="BiPC">BiPC</option>
+                              <option value="Not decided">Not decided</option>
+                              <option value="Others">Others</option>
                             </select>
                           </div>
                           <div>
