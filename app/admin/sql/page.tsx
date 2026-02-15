@@ -190,7 +190,9 @@ export default function AdminSqlPage() {
                 />
               </div>
             </div>
-            <label style={{ marginTop: 16 }}>SQL (SELECT only, max 500 rows)</label>
+            <label style={{ marginTop: 16 }}>
+              SQL (SELECT or UPDATE; SELECT max 500 rows)
+            </label>
             <textarea
               value={sql}
               onChange={(event) => setSql(event.target.value)}

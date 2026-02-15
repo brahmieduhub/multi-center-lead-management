@@ -1160,6 +1160,48 @@ export const deleteSavedQuery = async (id: number) => {
   return (result.rowCount ?? 0) > 0;
 };
 
+export const updateUserEmail = async (
+  oldEmail: string,
+  newEmail: string
+): Promise<User | null> => {
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    const user = store.users.find((item) => item.email === oldEmail);
+    if (!user) {
+      return null;
+    }
+    user.email = newEmail;
+    const { passwordHash, ...rest } = user;
+    return rest;
+  }
+
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) {
+    throw new Error("Database not configured");
+  }
+  const result = await pool.query(
+    `
+    UPDATE users
+    SET email = $1
+    WHERE email = $2
+    RETURNING *;
+  `,
+    [newEmail, oldEmail]
+  );
+  if (result.rows.length === 0) {
+    return null;
+  }
+  const row = result.rows[0];
+  return {
+    id: Number(row.id),
+    name: row.name,
+    email: row.email,
+    role: row.role as UserRole,
+    createdAt: row.created_at ? new Date(row.created_at).toISOString() : ""
+  };
+};
+
 export const listSchools = async (): Promise<School[]> => {
   if (!hasPostgres()) {
     return [...getMemoryStore().schools].sort((a, b) =>

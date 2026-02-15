@@ -72,13 +72,13 @@ h1 {
 .portal-mark {
   height: 46px;
   width: 46px;
-  border-radius: 12px;
-  background: #f8fafc;
-  color: #1f2f44;
+  border-radius: 0;
+  background: none;
   display: flex;
   align-items: center;
   justify-content: center;
   font-weight: 700;
+  object-fit: contain;
 }
 
 .portal-title {

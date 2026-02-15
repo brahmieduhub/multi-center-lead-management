@@ -2,6 +2,11 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { deleteSavedQuery, listSavedQueries, saveSavedQuery } from "@/lib/db";
 
+const isSelectOnly = (sql: string) => {
+  const trimmed = sql.trim().toLowerCase();
+  return trimmed.startsWith("select") || trimmed.startsWith("with");
+};
+
 export const GET = async () => {
   const user = await getCurrentUser();
   if (!user) {
@@ -30,6 +35,12 @@ export const POST = async (req: Request) => {
   if (!name || !sql) {
     return NextResponse.json(
       { error: "Name and SQL are required" },
+      { status: 400 }
+    );
+  }
+  if (!isSelectOnly(sql)) {
+    return NextResponse.json(
+      { error: "Only SELECT queries can be saved" },
       { status: 400 }
     );
   }

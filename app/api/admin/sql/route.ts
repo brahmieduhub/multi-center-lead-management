@@ -11,6 +11,8 @@ const isSelectOnly = (sql: string) => {
   return trimmed.startsWith("select") || trimmed.startsWith("with");
 };
 
+const isUpdate = (sql: string) => sql.trim().toLowerCase().startsWith("update");
+
 const hasLimit = (sql: string) => /\blimit\s+\d+/i.test(sql);
 
 export const POST = async (req: Request) => {
@@ -29,13 +31,13 @@ export const POST = async (req: Request) => {
   }
 
   let finalSql = normalizeSql(sql);
-  if (!isSelectOnly(finalSql)) {
+  if (!isSelectOnly(finalSql) && !isUpdate(finalSql)) {
     return NextResponse.json(
-      { error: "Only SELECT queries are allowed" },
+      { error: "Only SELECT or UPDATE queries are allowed" },
       { status: 400 }
     );
   }
-  if (!hasLimit(finalSql)) {
+  if (isSelectOnly(finalSql) && !hasLimit(finalSql)) {
     finalSql = `${finalSql} LIMIT ${MAX_ROWS}`;
   }
 

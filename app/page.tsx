@@ -5,7 +5,11 @@ export default function HomePage() {
     <div className="portal-page">
       <header className="portal-topbar">
         <div className="portal-logo">
-          <div className="portal-mark">BE</div>
+          <img
+            className="portal-mark"
+            src="/images/logo.png"
+            alt="Brahmi EduHUB Services"
+          />
           <div>
             <div className="portal-title">BRAHMI</div>
             <div className="portal-subtitle">EduHUB Services</div>
