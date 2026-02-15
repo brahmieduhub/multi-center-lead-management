@@ -1,0 +1,73 @@
+import { NextResponse } from "next/server";
+import { getCurrentUser } from "@/lib/auth";
+import { bulkAssignLeads, listLeadIdsForAssignment } from "@/lib/db";
+
+type Payload = {
+  schoolId?: number | null;
+  status?: string | null;
+  assignmentStatus?: "all" | "assigned" | "unassigned";
+  counselorIds?: number[];
+};
+
+export const POST = async (request: Request) => {
+  const user = await getCurrentUser();
+  if (!user || user.role !== "admin") {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  const payload = (await request.json()) as Payload;
+  const counselorIds = Array.isArray(payload.counselorIds)
+    ? payload.counselorIds.filter((id) => Number.isFinite(id))
+    : [];
+
+  if (counselorIds.length === 0) {
+    return NextResponse.json(
+      { error: "Select at least one counselor" },
+      { status: 400 }
+    );
+  }
+
+  const leadIds = await listLeadIdsForAssignment({
+    schoolId:
+      typeof payload.schoolId === "number" ? payload.schoolId : undefined,
+    status: (payload.status as any) || undefined,
+    assignmentStatus: payload.assignmentStatus ?? "all"
+  });
+
+  if (leadIds.length === 0) {
+    return NextResponse.json({
+      data: {
+        totalLeads: 0,
+        assigned: 0,
+        perCounselor: counselorIds.map((id) => ({ id, count: 0 }))
+      }
+    });
+  }
+
+  const buckets = new Map<number, number[]>();
+  leadIds.forEach((leadId, idx) => {
+    const counselorId = counselorIds[idx % counselorIds.length];
+    const existing = buckets.get(counselorId) ?? [];
+    existing.push(leadId);
+    buckets.set(counselorId, existing);
+  });
+
+  const perCounselor = Array.from(buckets.entries()).map(([id, ids]) => ({
+    id,
+    count: ids.length
+  }));
+
+  for (const [counselorId, assignedLeadIds] of buckets.entries()) {
+    if (assignedLeadIds.length > 0) {
+      await bulkAssignLeads(assignedLeadIds, counselorId);
+    }
+  }
+
+  return NextResponse.json({
+    data: {
+      totalLeads: leadIds.length,
+      assigned: leadIds.length,
+      perCounselor
+    }
+  });
+};

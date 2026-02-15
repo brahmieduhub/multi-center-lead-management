@@ -356,8 +356,14 @@ export default function LeadsPage() {
           <Link className="chip" href="/leads">
             Dashboard
           </Link>
+          <Link className="chip" href="/profile">
+            Profile
+          </Link>
           {currentUser?.role === "admin" && (
             <>
+              <Link className="chip" href="/assignments">
+                Assignments
+              </Link>
               <Link className="chip" href="/reports/eod">
                 EOD Report
               </Link>

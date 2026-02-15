@@ -920,8 +920,8 @@ export default function LeadDetailPage() {
                               <option value="Other streams">
                                 Other streams
                               </option>
-                              <option value="Admission done">
-                                Admission done
+                              <option value="Admission done at other college">
+                                Admission done at other college
                               </option>
                               <option value="Hostel or other branch of NANO">
                                 Hostel or other branch of NANO

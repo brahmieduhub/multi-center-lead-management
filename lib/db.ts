@@ -358,6 +358,8 @@ export type SavedQuery = {
   updatedAt: string;
 };
 
+export type AssignmentStatus = "all" | "assigned" | "unassigned";
+
 export const getNextLeadForUser = async (
   currentLeadId: number,
   assignedUserId: number
@@ -469,6 +471,71 @@ export const listLeads = async (filters: LeadFilters = {}): Promise<Lead[]> => {
     values
   );
   return result.rows.map(mapRow);
+};
+
+export const listLeadIdsForAssignment = async (filters: {
+  schoolId?: number | null;
+  status?: LeadStatus | null;
+  assignmentStatus?: AssignmentStatus;
+}): Promise<number[]> => {
+  const assignmentStatus = filters.assignmentStatus ?? "all";
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    return store.leads
+      .filter((lead) => {
+        if (filters.schoolId && lead.schoolId !== filters.schoolId) {
+          return false;
+        }
+        if (filters.status && lead.status !== filters.status) {
+          return false;
+        }
+        if (assignmentStatus === "assigned" && !lead.assignedUserId) {
+          return false;
+        }
+        if (assignmentStatus === "unassigned" && lead.assignedUserId) {
+          return false;
+        }
+        return true;
+      })
+      .sort((a, b) => b.id - a.id)
+      .map((lead) => lead.id);
+  }
+
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) {
+    throw new Error("Database not configured");
+  }
+
+  const conditions: string[] = [];
+  const values: Array<string | number> = [];
+
+  if (filters.schoolId) {
+    values.push(filters.schoolId);
+    conditions.push(`school_id = $${values.length}`);
+  }
+  if (filters.status) {
+    values.push(filters.status);
+    conditions.push(`status = $${values.length}`);
+  }
+  if (assignmentStatus === "assigned") {
+    conditions.push(`assigned_user_id IS NOT NULL`);
+  }
+  if (assignmentStatus === "unassigned") {
+    conditions.push(`assigned_user_id IS NULL`);
+  }
+
+  const whereClause = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
+  const result = await pool.query(
+    `
+    SELECT id
+    FROM leads
+    ${whereClause}
+    ORDER BY id DESC;
+  `,
+    values
+  );
+  return result.rows.map((row: any) => Number(row.id));
 };
 
 export const countLeads = async (filters: LeadFilters = {}): Promise<number> => {
