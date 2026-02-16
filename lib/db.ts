@@ -1297,7 +1297,8 @@ export const getSchoolByName = async (
 ): Promise<School | null> => {
   if (!hasPostgres()) {
     const store = getMemoryStore();
-    return store.schools.find((school) => school.name === name) ?? null;
+    const nameLower = name.toLowerCase();
+    return store.schools.find((school) => school.name.toLowerCase() === nameLower) ?? null;
   }
 
   await ensureTable();
@@ -1307,7 +1308,7 @@ export const getSchoolByName = async (
   }
   const result = await pool.query(
     `
-    SELECT * FROM schools WHERE name = $1 LIMIT 1;
+    SELECT * FROM schools WHERE LOWER(name) = LOWER($1) LIMIT 1;
   `,
     [name]
   );
