@@ -117,10 +117,15 @@ export const normalizeLeadInput = (payload: unknown) => {
     return { error: "Invalid status" };
   }
 
-  const genderValue = toOptionalString(data.gender) as
-    | (typeof genderValues)[number]
-    | undefined;
-  if (genderValue && !genderValues.includes(genderValue)) {
+  const genderRaw = toOptionalString(data.gender)?.toLowerCase();
+  const genderValue = genderRaw
+    ? genderRaw === "boy" || genderRaw === "male"
+      ? "male"
+      : genderRaw === "girl" || genderRaw === "female"
+        ? "female"
+        : undefined
+    : undefined;
+  if (genderRaw && !genderValue) {
     return { error: "Invalid gender" };
   }
 
