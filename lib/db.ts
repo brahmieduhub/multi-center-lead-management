@@ -165,6 +165,10 @@ const ensureTable = async () => {
     ALTER TABLE leads
     ADD COLUMN IF NOT EXISTS assigned_until TIMESTAMPTZ;
   `);
+  await pool.query(`
+    ALTER TABLE leads
+    ADD COLUMN IF NOT EXISTS assigned_date DATE;
+  `);
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS lead_interactions (
@@ -262,6 +266,9 @@ const mapRow = (row: any): Lead => ({
     ? new Date(row.last_processed_at).toISOString()
     : null,
   assignedUserId: row.assigned_user_id ?? null,
+  assignedDate: row.assigned_date
+    ? new Date(row.assigned_date).toISOString().slice(0, 10)
+    : null,
   createdAt: row.created_at ? new Date(row.created_at).toISOString() : "",
   updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : ""
 });
@@ -317,6 +324,18 @@ export type EodReport = {
   notInterested: number;
   campusVisits: number;
   wrongNo: number;
+};
+
+export type StaffCallSummary = {
+  staffName: string;
+  uniqueLeads: number;
+  connected: number;
+  notConnected: number;
+  wrongNumber: number;
+  noData: number;
+  positive: number;
+  warm: number;
+  walkIns: number;
 };
 
 export type EodInteractionRow = {
@@ -420,7 +439,14 @@ export const listLeads = async (filters: LeadFilters = {}): Promise<Lead[]> => {
       }
       return true;
     });
-    const sorted = [...filtered].sort((a, b) => b.id - a.id);
+    const sorted = [...filtered].sort((a, b) => {
+      if (a.assignedDate && b.assignedDate) {
+        return a.assignedDate.localeCompare(b.assignedDate);
+      }
+      if (a.assignedDate) return -1;
+      if (b.assignedDate) return 1;
+      return b.id - a.id;
+    });
     const start = filters.offset ?? 0;
     const end = filters.limit ? start + filters.limit : undefined;
     return sorted.slice(start, end);
@@ -464,7 +490,7 @@ export const listLeads = async (filters: LeadFilters = {}): Promise<Lead[]> => {
     FROM leads
     LEFT JOIN schools ON schools.id = leads.school_id
     ${whereClause}
-    ORDER BY leads.id DESC
+    ORDER BY leads.assigned_date ASC NULLS LAST, leads.id DESC
     ${limitClause}
     ${offsetClause};
   `,
@@ -477,10 +503,23 @@ export const listLeadIdsForAssignment = async (filters: {
   schoolId?: number | null;
   status?: LeadStatus | null;
   assignmentStatus?: AssignmentStatus;
+  skipPositiveInteractions?: boolean;
+  skipClosedStatus?: boolean;
 }): Promise<number[]> => {
   const assignmentStatus = filters.assignmentStatus ?? "all";
+  const skipPositive = filters.skipPositiveInteractions ?? false;
+  const skipClosed = filters.skipClosedStatus ?? false;
+
   if (!hasPostgres()) {
     const store = getMemoryStore();
+    const leadsWithInterest = skipPositive
+      ? new Set(
+          store.interactions
+            .filter((i) => i.interestLevel && i.interestLevel.length > 0)
+            .map((i) => i.leadId)
+        )
+      : new Set<number>();
+
     return store.leads
       .filter((lead) => {
         if (filters.schoolId && lead.schoolId !== filters.schoolId) {
@@ -493,6 +532,12 @@ export const listLeadIdsForAssignment = async (filters: {
           return false;
         }
         if (assignmentStatus === "unassigned" && lead.assignedUserId) {
+          return false;
+        }
+        if (skipClosed && lead.status === "closed") {
+          return false;
+        }
+        if (skipPositive && leadsWithInterest.has(lead.id)) {
           return false;
         }
         return true;
@@ -523,6 +568,14 @@ export const listLeadIdsForAssignment = async (filters: {
   }
   if (assignmentStatus === "unassigned") {
     conditions.push(`assigned_user_id IS NULL`);
+  }
+  if (skipClosed) {
+    conditions.push(`status != 'closed'`);
+  }
+  if (skipPositive) {
+    conditions.push(`id NOT IN (
+      SELECT DISTINCT lead_id FROM lead_interactions WHERE interest_level IS NOT NULL AND interest_level != ''
+    )`);
   }
 
   const whereClause = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
@@ -673,6 +726,7 @@ export const createLead = async (input: LeadInput): Promise<Lead> => {
       comments: input.comments ?? null,
       lastProcessedAt: null,
       assignedUserId,
+      assignedDate: input.assignedDate ?? null,
       createdAt: now,
       updatedAt: now
     };
@@ -698,9 +752,10 @@ export const createLead = async (input: LeadInput): Promise<Lead> => {
       followup_date,
       source_of_data,
       comments,
-      assigned_user_id
+      assigned_user_id,
+      assigned_date
     )
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
     RETURNING *;
   `,
     [
@@ -714,7 +769,8 @@ export const createLead = async (input: LeadInput): Promise<Lead> => {
       input.followupDate ?? null,
       input.sourceOfData ?? null,
       input.comments ?? null,
-      assignedUserId
+      assignedUserId,
+      input.assignedDate ?? null
     ]
   );
 
@@ -760,6 +816,7 @@ export const updateLead = async (
       comments: input.comments ?? null,
       lastProcessedAt: existing.lastProcessedAt ?? null,
       assignedUserId,
+      assignedDate: input.assignedDate ?? existing.assignedDate ?? null,
       updatedAt: new Date().toISOString()
     };
     store.leads[index] = updated;
@@ -790,8 +847,9 @@ export const updateLead = async (
         source_of_data = $9,
         comments = $10,
         assigned_user_id = $11,
+        assigned_date = COALESCE($12, assigned_date),
         updated_at = NOW()
-    WHERE id = $12
+    WHERE id = $13
     RETURNING *;
   `,
     [
@@ -806,6 +864,7 @@ export const updateLead = async (
       input.sourceOfData ?? null,
       input.comments ?? null,
       assignedUserId,
+      input.assignedDate ?? null,
       id
     ]
   );
@@ -1140,6 +1199,125 @@ export const getEodInteractions = async ({
   }));
 };
 
+export const getStaffCallSummary = async ({
+  date,
+  assignedDate,
+  timeZone
+}: {
+  date: string;
+  assignedDate?: string;
+  timeZone: string;
+}): Promise<StaffCallSummary[]> => {
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    const todayInteractions = store.interactions.filter((interaction) => {
+      const createdDate = interaction.createdAt
+        ? new Date(interaction.createdAt).toLocaleDateString("en-CA", { timeZone })
+        : null;
+      if (createdDate !== date) return false;
+      if (assignedDate) {
+        const lead = store.leads.find((l) => l.id === interaction.leadId);
+        if (lead?.assignedDate !== assignedDate) return false;
+      }
+      return true;
+    });
+
+    const latestByLeadUser = new Map<string, typeof todayInteractions[0]>();
+    for (const interaction of todayInteractions) {
+      const key = `${interaction.leadId}-${interaction.userId}`;
+      const existing = latestByLeadUser.get(key);
+      if (!existing || interaction.createdAt > existing.createdAt) {
+        latestByLeadUser.set(key, interaction);
+      }
+    }
+
+    const byUser = new Map<number, typeof todayInteractions>();
+    for (const interaction of latestByLeadUser.values()) {
+      if (interaction.userId) {
+        const list = byUser.get(interaction.userId) ?? [];
+        list.push(interaction);
+        byUser.set(interaction.userId, list);
+      }
+    }
+
+    const results: StaffCallSummary[] = [];
+    for (const [userId, interactions] of byUser) {
+      const user = store.users.find((u) => u.id === userId);
+      results.push({
+        staffName: user?.name ?? "Unknown",
+        uniqueLeads: interactions.length,
+        connected: interactions.filter((i) => i.callLevel === "connected").length,
+        notConnected: interactions.filter((i) => i.callLevel === "not_connected").length,
+        wrongNumber: interactions.filter((i) => i.callLevel === "wrong_number").length,
+        noData: interactions.filter((i) => !i.callLevel).length,
+        positive: interactions.filter((i) => i.interestLevel === "Positive").length,
+        warm: interactions.filter((i) => i.interestLevel === "Warm").length,
+        walkIns: interactions.filter((i) => i.nextAction === "Walk in").length
+      });
+    }
+    return results.sort((a, b) => a.staffName.localeCompare(b.staffName));
+  }
+
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) {
+    throw new Error("Database not configured");
+  }
+
+  const params: (string | null)[] = [date, timeZone];
+  let assignedDateFilter = "";
+  if (assignedDate) {
+    params.push(assignedDate);
+    assignedDateFilter = `AND leads.assigned_date = $${params.length}`;
+  }
+
+  const result = await pool.query(
+    `
+    WITH latest_interactions AS (
+      SELECT DISTINCT ON (li.lead_id, li.user_id)
+        li.lead_id,
+        li.user_id,
+        li.call_level,
+        li.connected_option,
+        li.interest_level,
+        li.next_action
+      FROM lead_interactions li
+      JOIN leads ON leads.id = li.lead_id
+      WHERE (li.created_at AT TIME ZONE $2)::date = $1
+      ${assignedDateFilter}
+      ORDER BY li.lead_id, li.user_id, li.created_at DESC
+    )
+    SELECT 
+      users.name AS staff_name,
+      COUNT(*) AS unique_leads,
+      COUNT(*) FILTER (WHERE call_level = 'connected') AS connected,
+      COUNT(*) FILTER (WHERE call_level = 'not_connected') AS not_connected,
+      COUNT(*) FILTER (WHERE call_level = 'wrong_number') AS wrong_number,
+      COUNT(*) FILTER (WHERE call_level IS NULL) AS no_data,
+      COUNT(*) FILTER (WHERE interest_level = 'Positive') AS positive,
+      COUNT(*) FILTER (WHERE interest_level = 'Warm') AS warm,
+      COUNT(*) FILTER (WHERE next_action = 'Walk in') AS walk_ins
+    FROM latest_interactions li
+    LEFT JOIN users ON users.id = li.user_id
+    GROUP BY users.id, users.name
+    ORDER BY users.name;
+    `,
+    params
+  );
+
+  return result.rows.map((row: any) => ({
+    staffName: row.staff_name ?? "Unknown",
+    uniqueLeads: Number(row.unique_leads ?? 0),
+    connected: Number(row.connected ?? 0),
+    notConnected: Number(row.not_connected ?? 0),
+    wrongNumber: Number(row.wrong_number ?? 0),
+    noData: Number(row.no_data ?? 0),
+    positive: Number(row.positive ?? 0),
+    warm: Number(row.warm ?? 0),
+    walkIns: Number(row.walk_ins ?? 0)
+  }));
+};
+
 export const runRawSql = async (sql: string): Promise<RawSqlResult> => {
   if (!hasPostgres()) {
     throw new Error("Database not configured");
@@ -1440,15 +1618,24 @@ export const addInteraction = async (
 
 export const bulkAssignLeads = async (
   leadIds: number[],
-  assignedUserId: number
+  assignedUserId: number,
+  assignedDates?: string[]
 ) => {
   if (!hasPostgres()) {
     const store = getMemoryStore();
-    store.leads = store.leads.map((lead) =>
-      leadIds.includes(lead.id)
-        ? { ...lead, assignedUserId }
-        : lead
-    );
+    const dates = assignedDates && assignedDates.length > 0 ? assignedDates : [null];
+    const dateCount = dates.length;
+    
+    store.leads = store.leads.map((lead) => {
+      const idx = leadIds.indexOf(lead.id);
+      if (idx === -1) return lead;
+      const dateIndex = idx % dateCount;
+      return {
+        ...lead,
+        assignedUserId,
+        assignedDate: dates[dateIndex] ?? lead.assignedDate
+      };
+    });
     return;
   }
 
@@ -1457,14 +1644,30 @@ export const bulkAssignLeads = async (
   if (!pool) {
     throw new Error("Database not configured");
   }
-  await pool.query(
-    `
-    UPDATE leads
-    SET assigned_user_id = $1
-    WHERE id = ANY($2::int[]);
-  `,
-    [assignedUserId, leadIds]
-  );
+
+  if (!assignedDates || assignedDates.length === 0) {
+    await pool.query(
+      `
+      UPDATE leads
+      SET assigned_user_id = $1
+      WHERE id = ANY($2::int[]);
+    `,
+      [assignedUserId, leadIds]
+    );
+  } else {
+    const dateCount = assignedDates.length;
+    for (let i = 0; i < leadIds.length; i++) {
+      const dateIndex = i % dateCount;
+      await pool.query(
+        `
+        UPDATE leads
+        SET assigned_user_id = $1, assigned_date = $2
+        WHERE id = $3;
+      `,
+        [assignedUserId, assignedDates[dateIndex], leadIds[i]]
+      );
+    }
+  }
 };
 
 export const countUsers = async (): Promise<number> => {

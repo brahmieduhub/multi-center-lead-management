@@ -5,6 +5,7 @@ import { bulkAssignLeads } from "@/lib/db";
 type Payload = {
   leadIds?: number[];
   assignedUserId?: number;
+  assignedDates?: string[];
 };
 
 export const POST = async (request: Request) => {
@@ -19,6 +20,9 @@ export const POST = async (request: Request) => {
     : [];
   const assignedUserId =
     typeof payload.assignedUserId === "number" ? payload.assignedUserId : null;
+  const assignedDates = Array.isArray(payload.assignedDates)
+    ? payload.assignedDates.filter((d) => typeof d === "string" && d.length > 0)
+    : [];
 
   if (!assignedUserId || leadIds.length === 0) {
     return NextResponse.json(
@@ -27,6 +31,6 @@ export const POST = async (request: Request) => {
     );
   }
 
-  await bulkAssignLeads(leadIds, assignedUserId);
+  await bulkAssignLeads(leadIds, assignedUserId, assignedDates);
   return NextResponse.json({ ok: true });
 };

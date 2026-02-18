@@ -42,6 +42,18 @@ type RawInteraction = {
   createdAt: string;
 };
 
+type StaffSummary = {
+  staffName: string;
+  uniqueLeads: number;
+  connected: number;
+  notConnected: number;
+  wrongNumber: number;
+  noData: number;
+  positive: number;
+  warm: number;
+  walkIns: number;
+};
+
 const getIstToday = () =>
   new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 
@@ -52,15 +64,19 @@ export default function EodReportPage() {
   const [users, setUsers] = useState<User[]>([]);
   const [filters, setFilters] = useState({
     date: getIstToday(),
+    assignedDate: "",
     schoolId: "",
     userId: ""
   });
   const [report, setReport] = useState<ReportResponse | null>(null);
   const [rawRows, setRawRows] = useState<RawInteraction[]>([]);
+  const [staffSummary, setStaffSummary] = useState<StaffSummary[]>([]);
   const [rawLoading, setRawLoading] = useState(false);
+  const [staffLoading, setStaffLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [rawError, setRawError] = useState<string | null>(null);
+  const [staffError, setStaffError] = useState<string | null>(null);
 
   const counselorUsers = useMemo(
     () => users.filter((user) => user.role === "staff"),
@@ -144,15 +160,41 @@ export default function EodReportPage() {
     }
   };
 
+  const loadStaffSummary = async () => {
+    setStaffLoading(true);
+    setStaffError(null);
+    try {
+      const params = new URLSearchParams();
+      params.set("date", filters.date);
+      if (filters.assignedDate) params.set("assignedDate", filters.assignedDate);
+      params.set("timeZone", "Asia/Kolkata");
+
+      const response = await fetch(`/api/reports/staff-summary?${params.toString()}`);
+      if (!response.ok) {
+        const payload = await readJson<{ error?: string }>(response);
+        throw new Error(payload?.error ?? "Failed to load staff summary");
+      }
+      const payload = await readJson<{ data?: StaffSummary[] }>(response);
+      setStaffSummary(payload?.data ?? []);
+    } catch (err) {
+      setStaffError(err instanceof Error ? err.message : "Unknown error");
+      setStaffSummary([]);
+    } finally {
+      setStaffLoading(false);
+    }
+  };
+
   const handleRefresh = () => {
     loadReport();
     loadRaw();
+    loadStaffSummary();
   };
 
   const handleReset = () => {
-    setFilters({ date: getIstToday(), schoolId: "", userId: "" });
+    setFilters({ date: getIstToday(), assignedDate: "", schoolId: "", userId: "" });
     setReport(null);
     setRawRows([]);
+    setStaffSummary([]);
   };
 
   const downloadCsv = () => {
@@ -226,6 +268,7 @@ export default function EodReportPage() {
     loadFilters();
     loadReport();
     loadRaw();
+    loadStaffSummary();
   }, [currentUser]);
 
   return (
@@ -261,9 +304,9 @@ export default function EodReportPage() {
         <>
           <div className="card">
             <h2 style={{ marginTop: 0 }}>Filters</h2>
-            <div className="grid grid-3">
+            <div className="grid grid-2">
               <div>
-                <label>Date (IST)</label>
+                <label>Interaction Date (IST)</label>
                 <input
                   type="date"
                   value={filters.date}
@@ -272,6 +315,18 @@ export default function EodReportPage() {
                   }
                 />
               </div>
+              <div>
+                <label>Assigned Date (optional)</label>
+                <input
+                  type="date"
+                  value={filters.assignedDate}
+                  onChange={(event) =>
+                    setFilters((prev) => ({ ...prev, assignedDate: event.target.value }))
+                  }
+                />
+              </div>
+            </div>
+            <div className="grid grid-2" style={{ marginTop: 16 }}>
               <div>
                 <label>School</label>
                 <select
@@ -328,56 +383,61 @@ export default function EodReportPage() {
             </div>
             {error && <p className="muted">{error}</p>}
             {rawError && <p className="muted">{rawError}</p>}
+            {staffError && <p className="muted">{staffError}</p>}
           </div>
 
           <div className="card">
-            {loading ? (
-              <p className="muted">Loading report...</p>
-            ) : !report ? (
-              <p className="muted">No report available.</p>
+            <h2 style={{ marginTop: 0 }}>Staff Call Summary</h2>
+            <p className="muted" style={{ marginBottom: 12 }}>
+              Unique leads called by each staff member (based on last interaction status)
+            </p>
+            {staffLoading ? (
+              <p className="muted">Loading staff summary...</p>
+            ) : staffSummary.length === 0 ? (
+              <p className="muted">No staff data for this date.</p>
             ) : (
-              <div className="grid" style={{ gap: 16 }}>
-                <div>
-                  <h2 style={{ marginTop: 0 }}>
-                    EOD Report @{filters.date || report.date}
-                  </h2>
-                  <p className="muted" style={{ marginTop: 4 }}>
-                    Name of the school: {selectedSchoolName}
-                  </p>
-                  <p className="muted" style={{ marginTop: 4 }}>
-                    Telecaller: {selectedTelecallerName}
-                  </p>
-                </div>
-                <div className="grid grid-2">
-                  <div>
-                    <p className="muted">Total leads</p>
-                    <h3 style={{ marginTop: 0 }}>{report.totalLeads}</h3>
-                  </div>
-                  <div>
-                    <p className="muted">Positives</p>
-                    <h3 style={{ marginTop: 0 }}>{report.positives}</h3>
-                  </div>
-                  <div>
-                    <p className="muted">Warm leads</p>
-                    <h3 style={{ marginTop: 0 }}>{report.warmLeads}</h3>
-                  </div>
-                  <div>
-                    <p className="muted">Not lifting</p>
-                    <h3 style={{ marginTop: 0 }}>{report.notLifting}</h3>
-                  </div>
-                  <div>
-                    <p className="muted">Not interested</p>
-                    <h3 style={{ marginTop: 0 }}>{report.notInterested}</h3>
-                  </div>
-                  <div>
-                    <p className="muted">Wrong number</p>
-                    <h3 style={{ marginTop: 0 }}>{report.wrongNo}</h3>
-                  </div>
-                  <div>
-                    <p className="muted">Campus visits</p>
-                    <h3 style={{ marginTop: 0 }}>{report.campusVisits}</h3>
-                  </div>
-                </div>
+              <div className="table-wrapper">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Staff</th>
+                      <th>Unique Leads</th>
+                      <th>Connected</th>
+                      <th>Not Connected</th>
+                      <th>Wrong No.</th>
+                      <th>No Data</th>
+                      <th>Positive</th>
+                      <th>Warm</th>
+                      <th>Walk-ins</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {staffSummary.map((row) => (
+                      <tr key={row.staffName}>
+                        <td>{row.staffName}</td>
+                        <td>{row.uniqueLeads}</td>
+                        <td>{row.connected}</td>
+                        <td>{row.notConnected}</td>
+                        <td>{row.wrongNumber}</td>
+                        <td>{row.noData}</td>
+                        <td>{row.positive}</td>
+                        <td>{row.warm}</td>
+                        <td>{row.walkIns}</td>
+                      </tr>
+                    ))}
+                    <tr style={{ fontWeight: "bold", borderTop: "2px solid var(--border)" }}>
+                      <td>Total</td>
+                      <td>{staffSummary.reduce((sum, r) => sum + r.uniqueLeads, 0)}</td>
+                      <td>{staffSummary.reduce((sum, r) => sum + r.connected, 0)}</td>
+                      <td>{staffSummary.reduce((sum, r) => sum + r.notConnected, 0)}</td>
+                      <td>{staffSummary.reduce((sum, r) => sum + r.wrongNumber, 0)}</td>
+                      <td>{staffSummary.reduce((sum, r) => sum + r.noData, 0)}</td>
+                      <td>{staffSummary.reduce((sum, r) => sum + r.positive, 0)}</td>
+                      <td>{staffSummary.reduce((sum, r) => sum + r.warm, 0)}</td>
+                      <td>{staffSummary.reduce((sum, r) => sum + r.walkIns, 0)}</td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
             )}
           </div>

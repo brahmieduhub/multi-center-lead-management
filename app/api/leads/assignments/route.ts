@@ -7,6 +7,9 @@ type Payload = {
   status?: string | null;
   assignmentStatus?: "all" | "assigned" | "unassigned";
   counselorIds?: number[];
+  assignedDates?: string[];
+  skipPositiveInteractions?: boolean;
+  skipClosedStatus?: boolean;
 };
 
 export const POST = async (request: Request) => {
@@ -31,7 +34,9 @@ export const POST = async (request: Request) => {
     schoolId:
       typeof payload.schoolId === "number" ? payload.schoolId : undefined,
     status: (payload.status as any) || undefined,
-    assignmentStatus: payload.assignmentStatus ?? "all"
+    assignmentStatus: payload.assignmentStatus ?? "all",
+    skipPositiveInteractions: payload.skipPositiveInteractions ?? false,
+    skipClosedStatus: payload.skipClosedStatus ?? false
   });
 
   if (leadIds.length === 0) {
@@ -57,9 +62,13 @@ export const POST = async (request: Request) => {
     count: ids.length
   }));
 
+  const assignedDates = Array.isArray(payload.assignedDates)
+    ? payload.assignedDates.filter((d) => typeof d === "string" && d.length > 0)
+    : [];
+
   for (const [counselorId, assignedLeadIds] of buckets.entries()) {
     if (assignedLeadIds.length > 0) {
-      await bulkAssignLeads(assignedLeadIds, counselorId);
+      await bulkAssignLeads(assignedLeadIds, counselorId, assignedDates);
     }
   }
 

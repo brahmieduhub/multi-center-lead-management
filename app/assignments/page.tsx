@@ -23,9 +23,18 @@ export default function AssignmentsPage() {
   const [filters, setFilters] = useState({
     schoolId: "",
     status: "",
-    assignmentStatus: "all"
+    assignmentStatus: "all",
+    skipPositiveInteractions: false,
+    skipClosedStatus: false
   });
   const [selectedCounselors, setSelectedCounselors] = useState<number[]>([]);
+  const [dateOptions, setDateOptions] = useState({
+    today: false,
+    tomorrow: false,
+    dayAfter: false,
+    custom1: "",
+    custom2: ""
+  });
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<AssignmentResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -65,11 +74,33 @@ export default function AssignmentsPage() {
     );
   };
 
+  const getDateString = (daysFromNow: number) => {
+    const date = new Date();
+    date.setDate(date.getDate() + daysFromNow);
+    return date.toISOString().slice(0, 10);
+  };
+
+  const formatDateDisplay = (daysFromNow: number) => {
+    const date = new Date();
+    date.setDate(date.getDate() + daysFromNow);
+    const day = date.getDate().toString().padStart(2, "0");
+    const month = date.toLocaleString("en-US", { month: "short" });
+    const year = date.getFullYear();
+    return `${day}-${month}-${year}`;
+  };
+
   const handleAssign = async () => {
     setLoading(true);
     setError(null);
     setResult(null);
     try {
+      const assignedDates: string[] = [];
+      if (dateOptions.today) assignedDates.push(getDateString(0));
+      if (dateOptions.tomorrow) assignedDates.push(getDateString(1));
+      if (dateOptions.dayAfter) assignedDates.push(getDateString(2));
+      if (dateOptions.custom1) assignedDates.push(dateOptions.custom1);
+      if (dateOptions.custom2) assignedDates.push(dateOptions.custom2);
+
       const response = await fetch("/api/leads/assignments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -77,7 +108,10 @@ export default function AssignmentsPage() {
           schoolId: filters.schoolId ? Number(filters.schoolId) : null,
           status: filters.status || null,
           assignmentStatus: filters.assignmentStatus,
-          counselorIds: selectedCounselors
+          counselorIds: selectedCounselors,
+          assignedDates,
+          skipPositiveInteractions: filters.skipPositiveInteractions,
+          skipClosedStatus: filters.skipClosedStatus
         })
       });
       if (!response.ok) {
@@ -177,6 +211,28 @@ export default function AssignmentsPage() {
                 </select>
               </div>
             </div>
+            <div style={{ marginTop: 16, display: "flex", flexDirection: "column", gap: 8 }}>
+              <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <input
+                  type="checkbox"
+                  checked={filters.skipPositiveInteractions}
+                  onChange={(e) =>
+                    setFilters((prev) => ({ ...prev, skipPositiveInteractions: e.target.checked }))
+                  }
+                />
+                Skip leads with any interest level (Positive, Warm, etc.)
+              </label>
+              <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <input
+                  type="checkbox"
+                  checked={filters.skipClosedStatus}
+                  onChange={(e) =>
+                    setFilters((prev) => ({ ...prev, skipClosedStatus: e.target.checked }))
+                  }
+                />
+                Skip closed status leads
+              </label>
+            </div>
           </div>
 
           <div className="card">
@@ -197,6 +253,88 @@ export default function AssignmentsPage() {
                 ))}
               </div>
             )}
+          </div>
+
+          <div className="card">
+            <h2 style={{ marginTop: 0 }}>Assigned Dates</h2>
+            <p className="muted" style={{ marginBottom: 12 }}>
+              Select one or more dates. Leads will be split equally across selected dates.
+            </p>
+            <div style={{ display: "flex", flexDirection: "column", gap: 12, alignItems: "flex-start" }}>
+              <label style={{ display: "flex", alignItems: "center", gap: 8, whiteSpace: "nowrap" }}>
+                <input
+                  type="checkbox"
+                  checked={dateOptions.today}
+                  onChange={(e) =>
+                    setDateOptions((prev) => ({ ...prev, today: e.target.checked }))
+                  }
+                />
+                Today ({formatDateDisplay(0)})
+              </label>
+              <label style={{ display: "flex", alignItems: "center", gap: 8, whiteSpace: "nowrap" }}>
+                <input
+                  type="checkbox"
+                  checked={dateOptions.tomorrow}
+                  onChange={(e) =>
+                    setDateOptions((prev) => ({ ...prev, tomorrow: e.target.checked }))
+                  }
+                />
+                Tomorrow ({formatDateDisplay(1)})
+              </label>
+              <label style={{ display: "flex", alignItems: "center", gap: 8, whiteSpace: "nowrap" }}>
+                <input
+                  type="checkbox"
+                  checked={dateOptions.dayAfter}
+                  onChange={(e) =>
+                    setDateOptions((prev) => ({ ...prev, dayAfter: e.target.checked }))
+                  }
+                />
+                Day After ({formatDateDisplay(2)})
+              </label>
+              <label style={{ display: "flex", alignItems: "center", gap: 8, whiteSpace: "nowrap" }}>
+                <input
+                  type="checkbox"
+                  checked={!!dateOptions.custom1}
+                  onChange={(e) =>
+                    setDateOptions((prev) => ({
+                      ...prev,
+                      custom1: e.target.checked ? prev.custom1 || "" : ""
+                    }))
+                  }
+                />
+                Custom Date 1
+                <input
+                  type="date"
+                  value={dateOptions.custom1}
+                  onChange={(e) =>
+                    setDateOptions((prev) => ({ ...prev, custom1: e.target.value }))
+                  }
+                />
+              </label>
+              <label style={{ display: "flex", alignItems: "center", gap: 8, whiteSpace: "nowrap" }}>
+                <input
+                  type="checkbox"
+                  checked={!!dateOptions.custom2}
+                  onChange={(e) =>
+                    setDateOptions((prev) => ({
+                      ...prev,
+                      custom2: e.target.checked ? prev.custom2 || "" : ""
+                    }))
+                  }
+                />
+                Custom Date 2
+                <input
+                  type="date"
+                  value={dateOptions.custom2}
+                  onChange={(e) =>
+                    setDateOptions((prev) => ({ ...prev, custom2: e.target.value }))
+                  }
+                />
+              </label>
+            </div>
+          </div>
+
+          <div className="card">
             <div className="actions">
               <button
                 className="primary"
@@ -210,8 +348,15 @@ export default function AssignmentsPage() {
                 className="secondary"
                 type="button"
                 onClick={() => {
-                  setFilters({ schoolId: "", status: "", assignmentStatus: "all" });
+                  setFilters({ schoolId: "", status: "", assignmentStatus: "all", skipPositiveInteractions: false, skipClosedStatus: false });
                   setSelectedCounselors([]);
+                  setDateOptions({
+                    today: false,
+                    tomorrow: false,
+                    dayAfter: false,
+                    custom1: "",
+                    custom2: ""
+                  });
                   setResult(null);
                   setError(null);
                 }}

@@ -17,6 +17,7 @@ export type Lead = {
   comments: string | null;
   lastProcessedAt: string | null;
   assignedUserId: number | null;
+  assignedDate: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -34,6 +35,7 @@ export type LeadInput = {
   sourceOfData?: string;
   comments?: string;
   assignedUserId?: number | null;
+  assignedDate?: string | null;
 };
 
 export type School = {
@@ -152,6 +154,9 @@ export const normalizeLeadInput = (payload: unknown) => {
   const followupRaw = toOptionalString(data.followupDate);
   const followupDate = followupRaw && followupRaw.length > 0 ? followupRaw : undefined;
 
+  const assignedDateRaw = toOptionalString(data.assignedDate);
+  const assignedDate = assignedDateRaw && assignedDateRaw.length > 0 ? assignedDateRaw : undefined;
+
   return {
     value: {
       schoolId,
@@ -165,7 +170,8 @@ export const normalizeLeadInput = (payload: unknown) => {
       followupDate,
       sourceOfData: toOptionalString(data.sourceOfData),
       comments: toOptionalString(data.comments),
-      assignedUserId
+      assignedUserId,
+      assignedDate
     } satisfies LeadInput
   };
 };

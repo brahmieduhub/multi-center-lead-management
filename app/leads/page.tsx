@@ -49,6 +49,13 @@ export default function LeadsPage() {
   });
   const [selectedLeadIds, setSelectedLeadIds] = useState<number[]>([]);
   const [bulkAssignUserId, setBulkAssignUserId] = useState<number | null>(null);
+  const [bulkAssignDateOptions, setBulkAssignDateOptions] = useState({
+    today: false,
+    tomorrow: false,
+    dayAfter: false,
+    custom1: "",
+    custom2: ""
+  });
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const pageSize = 50;
@@ -289,20 +296,41 @@ export default function LeadsPage() {
     loadLeads();
   };
 
+  const getDateString = (daysFromNow: number) => {
+    const date = new Date();
+    date.setDate(date.getDate() + daysFromNow);
+    return date.toISOString().slice(0, 10);
+  };
+
   const handleBulkAssign = async () => {
     if (!bulkAssignUserId || selectedLeadIds.length === 0) {
       return;
     }
+    const assignedDates: string[] = [];
+    if (bulkAssignDateOptions.today) assignedDates.push(getDateString(0));
+    if (bulkAssignDateOptions.tomorrow) assignedDates.push(getDateString(1));
+    if (bulkAssignDateOptions.dayAfter) assignedDates.push(getDateString(2));
+    if (bulkAssignDateOptions.custom1) assignedDates.push(bulkAssignDateOptions.custom1);
+    if (bulkAssignDateOptions.custom2) assignedDates.push(bulkAssignDateOptions.custom2);
+
     const response = await fetch("/api/leads/assign", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         leadIds: selectedLeadIds,
-        assignedUserId: bulkAssignUserId
+        assignedUserId: bulkAssignUserId,
+        assignedDates
       })
     });
     if (response.ok) {
       setSelectedLeadIds([]);
+      setBulkAssignDateOptions({
+        today: false,
+        tomorrow: false,
+        dayAfter: false,
+        custom1: "",
+        custom2: ""
+      });
       await loadLeads();
     }
   };
@@ -735,29 +763,94 @@ export default function LeadsPage() {
               <summary style={{ cursor: "pointer", fontWeight: 600 }}>
                 Bulk assign
               </summary>
-              <div className="actions" style={{ marginTop: 16 }}>
-                <select
-                  value={bulkAssignUserId ?? ""}
-                  onChange={(event) =>
-                    setBulkAssignUserId(
-                      event.target.value ? Number(event.target.value) : null
-                    )
-                  }
-                >
-                  <option value="">Select counselor</option>
-                  {users.map((user) => (
-                    <option key={user.id} value={user.id}>
-                      {user.name} ({user.role === "staff" ? "counselor" : user.role})
-                    </option>
-                  ))}
-                </select>
-                <button
-                  className="primary"
-                  type="button"
-                  onClick={handleBulkAssign}
-                >
-                  Assign selected
-                </button>
+              <div style={{ marginTop: 16 }}>
+                <div style={{ marginBottom: 12 }}>
+                  <label>Counselor</label>
+                  <select
+                    value={bulkAssignUserId ?? ""}
+                    onChange={(event) =>
+                      setBulkAssignUserId(
+                        event.target.value ? Number(event.target.value) : null
+                      )
+                    }
+                  >
+                    <option value="">Select counselor</option>
+                    {users.map((user) => (
+                      <option key={user.id} value={user.id}>
+                        {user.name} ({user.role === "staff" ? "counselor" : user.role})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div style={{ marginBottom: 12 }}>
+                  <label>Assigned Dates (select one or more)</label>
+                  <div className="actions" style={{ marginTop: 8, flexWrap: "wrap" }}>
+                    <label style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                      <input
+                        type="checkbox"
+                        checked={bulkAssignDateOptions.today}
+                        onChange={(e) =>
+                          setBulkAssignDateOptions((prev) => ({ ...prev, today: e.target.checked }))
+                        }
+                      />
+                      Today ({getDateString(0)})
+                    </label>
+                    <label style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                      <input
+                        type="checkbox"
+                        checked={bulkAssignDateOptions.tomorrow}
+                        onChange={(e) =>
+                          setBulkAssignDateOptions((prev) => ({ ...prev, tomorrow: e.target.checked }))
+                        }
+                      />
+                      Tomorrow ({getDateString(1)})
+                    </label>
+                    <label style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                      <input
+                        type="checkbox"
+                        checked={bulkAssignDateOptions.dayAfter}
+                        onChange={(e) =>
+                          setBulkAssignDateOptions((prev) => ({ ...prev, dayAfter: e.target.checked }))
+                        }
+                      />
+                      Day After ({getDateString(2)})
+                    </label>
+                  </div>
+                  <div className="grid grid-2" style={{ marginTop: 8 }}>
+                    <div>
+                      <label>Custom Date 1</label>
+                      <input
+                        type="date"
+                        value={bulkAssignDateOptions.custom1}
+                        onChange={(e) =>
+                          setBulkAssignDateOptions((prev) => ({ ...prev, custom1: e.target.value }))
+                        }
+                      />
+                    </div>
+                    <div>
+                      <label>Custom Date 2</label>
+                      <input
+                        type="date"
+                        value={bulkAssignDateOptions.custom2}
+                        onChange={(e) =>
+                          setBulkAssignDateOptions((prev) => ({ ...prev, custom2: e.target.value }))
+                        }
+                      />
+                    </div>
+                  </div>
+                </div>
+                <p className="muted" style={{ marginBottom: 12 }}>
+                  If multiple dates are selected, leads will be split equally across those dates.
+                </p>
+                <div className="actions">
+                  <button
+                    className="primary"
+                    type="button"
+                    onClick={handleBulkAssign}
+                  >
+                    Assign {selectedLeadIds.length} selected
+                  </button>
+                </div>
               </div>
             </details>
           )}
@@ -882,7 +975,7 @@ export default function LeadsPage() {
                           {lead.status}
                         </span>
                         <span className="mobile-lead-sub">
-                          {lead.phone ?? "No phone"}
+                          {lead.assignedDate ?? "No date"}
                         </span>
                       </div>
                       <div className="mobile-lead-row">
@@ -945,6 +1038,7 @@ export default function LeadsPage() {
                         <th>School</th>
                         <th>Status</th>
                         <th>Assigned To</th>
+                        <th>Assigned Date</th>
                         <th>Actions</th>
                       </tr>
                     </thead>
@@ -952,7 +1046,7 @@ export default function LeadsPage() {
                     {adminFilteredLeads.length === 0 && (
                       <tr>
                         <td
-                          colSpan={currentUser.role === "admin" ? 7 : 6}
+                          colSpan={currentUser.role === "admin" ? 8 : 7}
                           className="muted"
                         >
                           No leads found.
@@ -990,6 +1084,9 @@ export default function LeadsPage() {
                             {getAssignedUserName(lead.assignedUserId)}
                           </td>
                           <td>
+                            {lead.assignedDate ?? "—"}
+                          </td>
+                          <td>
                             <Link className="ghost" href={`/leads/${lead.id}`}>
                               View
                             </Link>
@@ -1010,6 +1107,7 @@ export default function LeadsPage() {
                       <div className="muted">{lead.parentName ?? "—"}</div>
                       <div className="mobile-card-row">
                         <span>{getAssignedUserName(lead.assignedUserId)}</span>
+                        <span>{lead.assignedDate ?? "—"}</span>
                         <span className={`status-pill ${getStatusClass(lead.status)}`}>
                           {lead.status}
                         </span>
