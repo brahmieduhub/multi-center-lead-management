@@ -387,7 +387,7 @@ export default function EodReportPage() {
           </div>
 
           <div className="card">
-            <h2 style={{ marginTop: 0 }}>Staff Call Summary</h2>
+            <h2 style={{ marginTop: 0 }}>Call Summary</h2>
             <p className="muted" style={{ marginBottom: 12 }}>
               Unique leads called by each staff member (based on last interaction status)
             </p>
