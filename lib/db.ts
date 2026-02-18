@@ -1202,10 +1202,14 @@ export const getEodInteractions = async ({
 export const getStaffCallSummary = async ({
   date,
   assignedDate,
+  schoolId,
+  userId,
   timeZone
 }: {
   date: string;
   assignedDate?: string;
+  schoolId?: number;
+  userId?: number;
   timeZone: string;
 }): Promise<StaffCallSummary[]> => {
   if (!hasPostgres()) {
@@ -1215,10 +1219,10 @@ export const getStaffCallSummary = async ({
         ? new Date(interaction.createdAt).toLocaleDateString("en-CA", { timeZone })
         : null;
       if (createdDate !== date) return false;
-      if (assignedDate) {
-        const lead = store.leads.find((l) => l.id === interaction.leadId);
-        if (lead?.assignedDate !== assignedDate) return false;
-      }
+      const lead = store.leads.find((l) => l.id === interaction.leadId);
+      if (assignedDate && lead?.assignedDate !== assignedDate) return false;
+      if (schoolId && lead?.schoolId !== schoolId) return false;
+      if (userId && interaction.userId !== userId) return false;
       return true;
     });
 
@@ -1264,12 +1268,21 @@ export const getStaffCallSummary = async ({
     throw new Error("Database not configured");
   }
 
-  const params: (string | null)[] = [date, timeZone];
-  let assignedDateFilter = "";
+  const params: (string | number | null)[] = [date, timeZone];
+  const filters: string[] = [];
   if (assignedDate) {
     params.push(assignedDate);
-    assignedDateFilter = `AND leads.assigned_date = $${params.length}`;
+    filters.push(`leads.assigned_date = $${params.length}`);
   }
+  if (schoolId) {
+    params.push(schoolId);
+    filters.push(`leads.school_id = $${params.length}`);
+  }
+  if (userId) {
+    params.push(userId);
+    filters.push(`li.user_id = $${params.length}`);
+  }
+  const additionalFilters = filters.length ? `AND ${filters.join(" AND ")}` : "";
 
   const result = await pool.query(
     `
@@ -1284,7 +1297,7 @@ export const getStaffCallSummary = async ({
       FROM lead_interactions li
       JOIN leads ON leads.id = li.lead_id
       WHERE (li.created_at AT TIME ZONE $2)::date = $1
-      ${assignedDateFilter}
+      ${additionalFilters}
       ORDER BY li.lead_id, li.user_id, li.created_at DESC
     )
     SELECT 

@@ -167,6 +167,8 @@ export default function EodReportPage() {
       const params = new URLSearchParams();
       params.set("date", filters.date);
       if (filters.assignedDate) params.set("assignedDate", filters.assignedDate);
+      if (filters.schoolId) params.set("schoolId", filters.schoolId);
+      if (filters.userId) params.set("userId", filters.userId);
       params.set("timeZone", "Asia/Kolkata");
 
       const response = await fetch(`/api/reports/staff-summary?${params.toString()}`);
@@ -389,12 +391,12 @@ export default function EodReportPage() {
           <div className="card">
             <h2 style={{ marginTop: 0 }}>Call Summary</h2>
             <p className="muted" style={{ marginBottom: 12 }}>
-              Unique leads called by each staff member (based on last interaction status)
+              EOD Call Summary
             </p>
             {staffLoading ? (
-              <p className="muted">Loading staff summary...</p>
+              <p className="muted">Loading summary...</p>
             ) : staffSummary.length === 0 ? (
-              <p className="muted">No staff data for this date.</p>
+              <p className="muted">No data for this date.</p>
             ) : (
               <div className="table-wrapper">
                 <table>
