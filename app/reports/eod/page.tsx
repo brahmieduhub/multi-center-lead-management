@@ -402,8 +402,8 @@ export default function EodReportPage() {
                 <table>
                   <thead>
                     <tr>
-                      <th>Staff</th>
-                      <th>Unique Leads</th>
+                      <th>Telecaller</th>
+                      <th>Leads</th>
                       <th>Connected</th>
                       <th>Not Connected</th>
                       <th>Wrong No.</th>
