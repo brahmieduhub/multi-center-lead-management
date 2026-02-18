@@ -389,10 +389,51 @@ export default function EodReportPage() {
           </div>
 
           <div className="card">
-            <h2 style={{ marginTop: 0 }}>Call Summary</h2>
-            <p className="muted" style={{ marginBottom: 12 }}>
-              EOD Call Summary
-            </p>
+            <div className="actions" style={{ justifyContent: "space-between" }}>
+              <div>
+                <h2 style={{ marginTop: 0 }}>Call Summary</h2>
+                <p className="muted" style={{ marginBottom: 12 }}>
+                  EOD Call Summary
+                </p>
+              </div>
+              {staffSummary.length > 0 && (
+                <button
+                  className="secondary"
+                  type="button"
+                  onClick={() => {
+                    const totalLeads = staffSummary.reduce((sum, r) => sum + r.uniqueLeads, 0);
+                    const totalConnected = staffSummary.reduce((sum, r) => sum + r.connected, 0);
+                    const totalPositive = staffSummary.reduce((sum, r) => sum + r.positive, 0);
+                    const totalWarm = staffSummary.reduce((sum, r) => sum + r.warm, 0);
+                    const totalWalkIns = staffSummary.reduce((sum, r) => sum + r.walkIns, 0);
+                    const totalNoData = staffSummary.reduce((sum, r) => sum + r.noData, 0);
+
+                    const lines = [`Total Leads: ${totalLeads}`];
+                    for (const row of staffSummary) {
+                      lines.push("");
+                      lines.push(`👤 ${row.staffName}`);
+                      lines.push(`• Calls Made: ${row.uniqueLeads}`);
+                      lines.push(`• Connected: ${row.connected}`);
+                      lines.push(`• Positive: ${row.positive}`);
+                      lines.push(`• Warm: ${row.warm}`);
+                      lines.push(`• Walk-ins: ${row.walkIns}`);
+                      lines.push(`• No Data: ${row.noData}`);
+                    }
+                    lines.push("");
+                    lines.push("🚀 Total Summary");
+                    lines.push(`• Total Connected: ${totalConnected}`);
+                    lines.push(`• Total Positive: ${totalPositive}`);
+                    lines.push(`• Total Warm: ${totalWarm}`);
+                    lines.push(`• Total Walk-ins: ${totalWalkIns}`);
+                    lines.push(`• Total No Data: ${totalNoData}`);
+
+                    navigator.clipboard.writeText(lines.join("\n"));
+                  }}
+                >
+                  Copy for WhatsApp
+                </button>
+              )}
+            </div>
             {staffLoading ? (
               <p className="muted">Loading summary...</p>
             ) : staffSummary.length === 0 ? (
