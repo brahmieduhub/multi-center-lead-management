@@ -77,6 +77,10 @@ export default function EodReportPage() {
   const [error, setError] = useState<string | null>(null);
   const [rawError, setRawError] = useState<string | null>(null);
   const [staffError, setStaffError] = useState<string | null>(null);
+  const [rawFilter, setRawFilter] = useState<{
+    staffName?: string;
+    column?: string;
+  } | null>(null);
 
   const counselorUsers = useMemo(
     () => users.filter((user) => user.role === "staff"),
@@ -92,6 +96,22 @@ export default function EodReportPage() {
     if (!userId) return "All telecallers";
     return users.find((user) => user.id === userId)?.name ?? "All telecallers";
   }, [filters.userId, report?.userId, users]);
+
+  const filteredRawRows = useMemo(() => {
+    if (!rawFilter) return rawRows;
+    return rawRows.filter((row) => {
+      if (rawFilter.staffName && row.userName !== rawFilter.staffName) return false;
+      if (rawFilter.column === "connected" && row.callLevel !== "connected") return false;
+      if (rawFilter.column === "notConnected" && row.callLevel !== "not_connected") return false;
+      if (rawFilter.column === "wrongNumber" && row.callLevel !== "wrong_number") return false;
+      if (rawFilter.column === "noData" && row.callLevel) return false;
+      if (rawFilter.column === "positive" && row.interestLevel !== "Positive") return false;
+      if (rawFilter.column === "warm" && row.interestLevel !== "Warm") return false;
+      if (rawFilter.column === "walkIns" && row.nextAction !== "Walk in") return false;
+      if (rawFilter.column === "leads") return true;
+      return true;
+    });
+  }, [rawRows, rawFilter]);
 
   const loadFilters = async () => {
     const [schoolsResponse, usersResponse] = await Promise.all([
@@ -458,14 +478,46 @@ export default function EodReportPage() {
                     {staffSummary.map((row) => (
                       <tr key={row.staffName}>
                         <td>{row.staffName}</td>
-                        <td>{row.uniqueLeads}</td>
-                        <td>{row.connected}</td>
-                        <td>{row.notConnected}</td>
-                        <td>{row.wrongNumber}</td>
-                        <td>{row.noData}</td>
-                        <td>{row.positive}</td>
-                        <td>{row.warm}</td>
-                        <td>{row.walkIns}</td>
+                        <td>
+                          <a href="#raw-interactions" onClick={() => setRawFilter({ staffName: row.staffName, column: "leads" })} style={{ color: "var(--primary)", cursor: "pointer" }}>
+                            {row.uniqueLeads}
+                          </a>
+                        </td>
+                        <td>
+                          <a href="#raw-interactions" onClick={() => setRawFilter({ staffName: row.staffName, column: "connected" })} style={{ color: "var(--primary)", cursor: "pointer" }}>
+                            {row.connected}
+                          </a>
+                        </td>
+                        <td>
+                          <a href="#raw-interactions" onClick={() => setRawFilter({ staffName: row.staffName, column: "notConnected" })} style={{ color: "var(--primary)", cursor: "pointer" }}>
+                            {row.notConnected}
+                          </a>
+                        </td>
+                        <td>
+                          <a href="#raw-interactions" onClick={() => setRawFilter({ staffName: row.staffName, column: "wrongNumber" })} style={{ color: "var(--primary)", cursor: "pointer" }}>
+                            {row.wrongNumber}
+                          </a>
+                        </td>
+                        <td>
+                          <a href="#raw-interactions" onClick={() => setRawFilter({ staffName: row.staffName, column: "noData" })} style={{ color: "var(--primary)", cursor: "pointer" }}>
+                            {row.noData}
+                          </a>
+                        </td>
+                        <td>
+                          <a href="#raw-interactions" onClick={() => setRawFilter({ staffName: row.staffName, column: "positive" })} style={{ color: "var(--primary)", cursor: "pointer" }}>
+                            {row.positive}
+                          </a>
+                        </td>
+                        <td>
+                          <a href="#raw-interactions" onClick={() => setRawFilter({ staffName: row.staffName, column: "warm" })} style={{ color: "var(--primary)", cursor: "pointer" }}>
+                            {row.warm}
+                          </a>
+                        </td>
+                        <td>
+                          <a href="#raw-interactions" onClick={() => setRawFilter({ staffName: row.staffName, column: "walkIns" })} style={{ color: "var(--primary)", cursor: "pointer" }}>
+                            {row.walkIns}
+                          </a>
+                        </td>
                       </tr>
                     ))}
                     <tr style={{ fontWeight: "bold", borderTop: "2px solid var(--border)" }}>
@@ -485,12 +537,24 @@ export default function EodReportPage() {
             )}
           </div>
 
-          <div className="card">
+          <div className="card" id="raw-interactions">
             <div className="actions" style={{ justifyContent: "space-between" }}>
               <div>
                 <h2 style={{ margin: 0 }}>Raw interactions</h2>
                 <p className="muted" style={{ marginTop: 4 }}>
-                  {rawRows.length} rows
+                  {filteredRawRows.length} rows
+                  {rawFilter && (
+                    <>
+                      {" "}(filtered: {rawFilter.staffName}{rawFilter.column && rawFilter.column !== "leads" ? ` - ${rawFilter.column}` : ""})
+                      <button
+                        type="button"
+                        onClick={() => setRawFilter(null)}
+                        style={{ marginLeft: 8, padding: "2px 8px", fontSize: 12 }}
+                      >
+                        Clear
+                      </button>
+                    </>
+                  )}
                 </p>
               </div>
               <div className="actions">
@@ -506,8 +570,8 @@ export default function EodReportPage() {
             </div>
             {rawLoading ? (
               <p className="muted">Loading raw data...</p>
-            ) : rawRows.length === 0 ? (
-              <p className="muted">No interactions found for this date.</p>
+            ) : filteredRawRows.length === 0 ? (
+              <p className="muted">No interactions found{rawFilter ? " for this filter" : " for this date"}.</p>
             ) : (
               <div className="table-wrapper">
                 <table>
@@ -526,7 +590,7 @@ export default function EodReportPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {rawRows.map((row) => (
+                    {filteredRawRows.map((row) => (
                       <tr key={row.id}>
                         <td>
                           {new Date(row.createdAt).toLocaleString("en-IN", {
