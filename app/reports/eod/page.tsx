@@ -599,7 +599,11 @@ export default function EodReportPage() {
                             minute: "2-digit"
                           })}
                         </td>
-                        <td>{row.leadName}</td>
+                        <td>
+                          <a href={`/leads/${row.leadId}`} style={{ color: "var(--primary)" }}>
+                            {row.leadName}
+                          </a>
+                        </td>
                         <td>{row.parentName ?? "—"}</td>
                         <td>{row.phone ?? "—"}</td>
                         <td>{row.schoolName ?? "—"}</td>
