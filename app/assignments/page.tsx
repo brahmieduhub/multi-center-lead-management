@@ -141,6 +141,9 @@ export default function AssignmentsPage() {
           <Link className="chip" href="/reports/eod">
             EOD Report
           </Link>
+          <Link className="chip" href="/reports/delayed-followups">
+            Delayed Follow-ups
+          </Link>
           <Link className="chip" href="/admin/sql">
             SQL Console
           </Link>

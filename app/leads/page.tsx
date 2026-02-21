@@ -47,6 +47,11 @@ export default function LeadsPage() {
     status: "",
     followupDate: ""
   });
+  const [staffFilters, setStaffFilters] = useState({
+    schoolId: "",
+    status: "",
+    followupDate: ""
+  });
   const [selectedLeadIds, setSelectedLeadIds] = useState<number[]>([]);
   const [bulkAssignUserId, setBulkAssignUserId] = useState<number | null>(null);
   const [bulkAssignDateOptions, setBulkAssignDateOptions] = useState({
@@ -87,6 +92,11 @@ export default function LeadsPage() {
         if (filters.status) params.set("status", filters.status);
         if (filters.followupDate)
           params.set("followupDate", filters.followupDate);
+      } else if (currentUser.role === "staff" && !isMobile) {
+        if (staffFilters.schoolId) params.set("schoolId", staffFilters.schoolId);
+        if (staffFilters.status) params.set("status", staffFilters.status);
+        if (staffFilters.followupDate)
+          params.set("followupDate", staffFilters.followupDate);
       }
       params.set("page", String(page));
       params.set("pageSize", String(pageSize));
@@ -468,21 +478,48 @@ export default function LeadsPage() {
         return a.followupDate.localeCompare(b.followupDate);
       })
     : leads;
-  const adminFilteredLeads = !isStaffMobile
-    ? leads.filter((lead) => {
-        if (!adminSearch.trim()) {
-          return true;
-        }
-        const query = adminSearch.trim().toLowerCase();
-        const normalizedQuery = query.replace(/\s+/g, "").replace(/^\+91/, "");
-        const normalizedPhone = (lead.phone ?? "").replace(/\s+/g, "").replace(/^\+91/, "");
-        return (
-          lead.name.toLowerCase().includes(query) ||
-          (lead.parentName ?? "").toLowerCase().includes(query) ||
-          normalizedPhone.includes(normalizedQuery)
-        );
-      })
-    : leads;
+  const staffDesktopFilteredLeads =
+    !isMobile && currentUser?.role === "staff"
+      ? leads.filter((lead) => {
+          if (!adminSearch.trim()) {
+            return true;
+          }
+          const query = adminSearch.trim().toLowerCase();
+          const normalizedQuery = query.replace(/\s+/g, "").replace(/^\+91/, "");
+          const normalizedPhone = (lead.phone ?? "")
+            .replace(/\s+/g, "")
+            .replace(/^\+91/, "");
+          return (
+            lead.name.toLowerCase().includes(query) ||
+            (lead.parentName ?? "").toLowerCase().includes(query) ||
+            normalizedPhone.includes(normalizedQuery)
+          );
+        })
+      : leads;
+
+  const adminFilteredLeads =
+    currentUser?.role === "admin" && !isStaffMobile
+      ? leads.filter((lead) => {
+          if (!adminSearch.trim()) {
+            return true;
+          }
+          const query = adminSearch.trim().toLowerCase();
+          const normalizedQuery = query.replace(/\s+/g, "").replace(/^\+91/, "");
+          const normalizedPhone = (lead.phone ?? "")
+            .replace(/\s+/g, "")
+            .replace(/^\+91/, "");
+          return (
+            lead.name.toLowerCase().includes(query) ||
+            (lead.parentName ?? "").toLowerCase().includes(query) ||
+            normalizedPhone.includes(normalizedQuery)
+          );
+        })
+      : leads;
+
+  const desktopFilteredLeads =
+    currentUser?.role === "admin"
+      ? adminFilteredLeads
+      : staffDesktopFilteredLeads;
 
   const getAssignedUserName = (userId: number | null) => {
     if (!userId) return "—";
@@ -519,6 +556,9 @@ export default function LeadsPage() {
               </Link>
               <Link className="chip" href="/reports/eod">
                 EOD Report
+              </Link>
+              <Link className="chip" href="/reports/delayed-followups">
+                Delayed Follow-ups
               </Link>
               <Link className="chip" href="/admin/sql">
                 SQL Console
@@ -1084,6 +1124,90 @@ export default function LeadsPage() {
             </details>
           )}
 
+          {currentUser.role === "staff" && !isMobile && (
+            <details className="card" open>
+              <summary style={{ cursor: "pointer", fontWeight: 600 }}>
+                Filters
+              </summary>
+              <div className="grid grid-2" style={{ marginTop: 16 }}>
+                <div>
+                  <label>School</label>
+                  <select
+                    value={staffFilters.schoolId}
+                    onChange={(event) =>
+                      setStaffFilters((prev) => ({
+                        ...prev,
+                        schoolId: event.target.value
+                      }))
+                    }
+                  >
+                    <option value="">All schools</option>
+                    {schools.map((school) => (
+                      <option key={school.id} value={String(school.id)}>
+                        {school.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label>Status</label>
+                  <select
+                    value={staffFilters.status}
+                    onChange={(event) =>
+                      setStaffFilters((prev) => ({
+                        ...prev,
+                        status: event.target.value
+                      }))
+                    }
+                  >
+                    <option value="">All statuses</option>
+                    {statusOptions.map((status) => (
+                      <option key={status} value={status}>
+                        {status.toUpperCase()}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label>Follow-up date</label>
+                  <input
+                    type="date"
+                    value={staffFilters.followupDate}
+                    onChange={(event) =>
+                      setStaffFilters((prev) => ({
+                        ...prev,
+                        followupDate: event.target.value
+                      }))
+                    }
+                  />
+                </div>
+              </div>
+              <div className="actions">
+                <button
+                  className="primary"
+                  type="button"
+                  onClick={() => {
+                    setPage(1);
+                    loadLeads();
+                  }}
+                >
+                  Apply filters
+                </button>
+                <button
+                  className="secondary"
+                  type="button"
+                  onClick={() => {
+                    setStaffFilters({ schoolId: "", status: "", followupDate: "" });
+                    setPage(1);
+                    loadLeads();
+                  }}
+                >
+                  Clear
+                </button>
+              </div>
+            </details>
+          )}
+
           <div className="card">
             <div className="actions" style={{ justifyContent: "space-between" }}>
               <h2 style={{ margin: 0 }}>Lead List</h2>
@@ -1287,8 +1411,8 @@ export default function LeadsPage() {
                             <input
                               type="checkbox"
                               checked={
-                                adminFilteredLeads.length > 0 &&
-                                adminFilteredLeads.every((lead) =>
+                                desktopFilteredLeads.length > 0 &&
+                                desktopFilteredLeads.every((lead) =>
                                   selectedLeadIds.includes(lead.id)
                                 )
                               }
@@ -1296,7 +1420,7 @@ export default function LeadsPage() {
                                 if (event.target.checked) {
                                   setSelectedLeadIds((prev) => {
                                     const next = new Set(prev);
-                                    adminFilteredLeads.forEach((lead) =>
+                                    desktopFilteredLeads.forEach((lead) =>
                                       next.add(lead.id)
                                     );
                                     return Array.from(next);
@@ -1305,7 +1429,7 @@ export default function LeadsPage() {
                                   setSelectedLeadIds((prev) =>
                                     prev.filter(
                                       (id) =>
-                                        !adminFilteredLeads.some(
+                                        !desktopFilteredLeads.some(
                                           (lead) => lead.id === id
                                         )
                                     )
@@ -1325,7 +1449,7 @@ export default function LeadsPage() {
                       </tr>
                     </thead>
                     <tbody>
-                    {adminFilteredLeads.length === 0 && (
+                    {desktopFilteredLeads.length === 0 && (
                       <tr>
                         <td
                           colSpan={currentUser.role === "admin" ? 8 : 7}
@@ -1335,7 +1459,7 @@ export default function LeadsPage() {
                         </td>
                       </tr>
                     )}
-                      {adminFilteredLeads.map((lead) => (
+                      {desktopFilteredLeads.map((lead) => (
                         <tr key={lead.id}>
                           {currentUser.role === "admin" && (
                             <td>

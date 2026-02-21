@@ -153,6 +153,9 @@ export default function AdminSqlPage() {
           <Link className="chip" href="/reports/eod">
             EOD Report
           </Link>
+          <Link className="chip" href="/reports/delayed-followups">
+            Delayed Follow-ups
+          </Link>
           <Link className="chip" href="/users">
             Users
           </Link>

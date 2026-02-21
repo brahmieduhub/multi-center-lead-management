@@ -94,9 +94,9 @@ const getMemoryStore = (): MemoryStore => {
   return globalRef.__leadStore;
 };
 
-const hasPostgres = () => Boolean(process.env.DATABASE_URL);
+export const hasPostgres = () => Boolean(process.env.DATABASE_URL);
 
-const getPool = (() => {
+export const getPool = (() => {
   let pool: Pool | null = null;
   return () => {
     if (!hasPostgres()) {

@@ -29,6 +29,9 @@ export const GET = async (request: Request) => {
         }
       : {
           assignedUserId: user.id,
+          schoolId: Number.isFinite(schoolId) ? schoolId : undefined,
+          status: status as any,
+          followupDate,
           limit: pageSize,
           offset
         };

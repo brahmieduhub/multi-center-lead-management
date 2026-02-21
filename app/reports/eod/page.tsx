@@ -309,6 +309,9 @@ export default function EodReportPage() {
           <Link className="chip" href="/leads">
             Leads
           </Link>
+          <Link className="chip" href="/reports/delayed-followups">
+            Delayed Follow-ups
+          </Link>
           <Link className="chip" href="/admin/sql">
             SQL Console
           </Link>
