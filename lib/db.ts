@@ -1,6 +1,8 @@
 import { Pool } from "@neondatabase/serverless";
 import {
   getDefaultStatus,
+  type CallList,
+  type CallListItem,
   type Interaction,
   type InteractionInput,
   type Lead,
@@ -13,17 +15,41 @@ import {
 
 type StorageMode = "postgres" | "memory";
 
+type MemoryCallList = {
+  id: number;
+  name: string;
+  userId: number;
+  createdById: number;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+type MemoryCallListItem = {
+  id: number;
+  callListId: number;
+  leadId: number;
+  sequence: number;
+  status: "pending" | "done";
+  completedAt: string | null;
+  createdAt: string;
+};
+
 type MemoryStore = {
   leads: Lead[];
   interactions: Interaction[];
   schools: School[];
   users: UserRecord[];
   sessions: SessionRecord[];
+  callLists: MemoryCallList[];
+  callListItems: MemoryCallListItem[];
   nextId: number;
   nextInteractionId: number;
   nextSchoolId: number;
   nextUserId: number;
   nextSessionId: number;
+  nextCallListId: number;
+  nextCallListItemId: number;
 };
 
 type UserRecord = User & { passwordHash: string };
@@ -46,13 +72,24 @@ const getMemoryStore = (): MemoryStore => {
       schools: [],
       users: [],
       sessions: [],
+      callLists: [],
+      callListItems: [],
       nextId: 1,
       nextInteractionId: 1,
       nextSchoolId: 1,
       nextUserId: 1,
-      nextSessionId: 1
+      nextSessionId: 1,
+      nextCallListId: 1,
+      nextCallListItemId: 1
     };
   }
+
+  // Ensure new fields exist on existing stores
+  const store = globalRef.__leadStore;
+  if (!store.callLists) store.callLists = [];
+  if (!store.callListItems) store.callListItems = [];
+  if (!store.nextCallListId) store.nextCallListId = 1;
+  if (!store.nextCallListItemId) store.nextCallListItemId = 1;
 
   return globalRef.__leadStore;
 };
@@ -243,6 +280,30 @@ const ensureTable = async () => {
       sql TEXT NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS call_lists (
+      id SERIAL PRIMARY KEY,
+      name TEXT NOT NULL,
+      user_id INTEGER NOT NULL REFERENCES users(id),
+      created_by INTEGER NOT NULL REFERENCES users(id),
+      is_active BOOLEAN NOT NULL DEFAULT true,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS call_list_items (
+      id SERIAL PRIMARY KEY,
+      call_list_id INTEGER NOT NULL REFERENCES call_lists(id) ON DELETE CASCADE,
+      lead_id INTEGER NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+      sequence INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      completed_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
   `);
 };
@@ -2117,4 +2178,461 @@ export const getUserLeadStats = async (): Promise<UserLeadStats[]> => {
     admitted: Number(row.admitted),
     totalLeads: Number(row.totalLeads)
   }));
+};
+
+// Call List functions
+type CallListInput = {
+  name: string;
+  userId: number;
+  createdById: number;
+};
+
+const mapCallListRow = (row: any): CallList => ({
+  id: Number(row.id),
+  name: row.name,
+  userId: Number(row.user_id),
+  userName: row.user_name ?? undefined,
+  createdById: Number(row.created_by),
+  createdByName: row.created_by_name ?? undefined,
+  isActive: Boolean(row.is_active),
+  itemCount: row.item_count !== undefined ? Number(row.item_count) : undefined,
+  completedCount: row.completed_count !== undefined ? Number(row.completed_count) : undefined,
+  createdAt: row.created_at ? new Date(row.created_at).toISOString() : "",
+  updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : ""
+});
+
+const mapCallListItemRow = (row: any): CallListItem => ({
+  id: Number(row.id),
+  callListId: Number(row.call_list_id),
+  leadId: Number(row.lead_id),
+  leadName: row.lead_name ?? undefined,
+  leadPhone: row.lead_phone ?? undefined,
+  sequence: Number(row.sequence),
+  status: row.status as "pending" | "done",
+  completedAt: row.completed_at ? new Date(row.completed_at).toISOString() : null,
+  createdAt: row.created_at ? new Date(row.created_at).toISOString() : ""
+});
+
+export const createCallList = async (input: CallListInput): Promise<CallList> => {
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    const now = new Date().toISOString();
+    const newList: MemoryCallList = {
+      id: store.nextCallListId++,
+      name: input.name,
+      userId: input.userId,
+      createdById: input.createdById,
+      isActive: true,
+      createdAt: now,
+      updatedAt: now
+    };
+    // Deactivate other lists for this user
+    store.callLists.forEach(l => {
+      if (l.userId === input.userId) l.isActive = false;
+    });
+    store.callLists.push(newList);
+    const user = store.users.find(u => u.id === input.userId);
+    const createdBy = store.users.find(u => u.id === input.createdById);
+    return {
+      ...newList,
+      userName: user?.name,
+      createdByName: createdBy?.name,
+      itemCount: 0,
+      completedCount: 0
+    };
+  }
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) {
+    throw new Error("Database not configured");
+  }
+  const result = await pool.query(
+    `INSERT INTO call_lists (name, user_id, created_by) VALUES ($1, $2, $3) RETURNING *`,
+    [input.name, input.userId, input.createdById]
+  );
+  return mapCallListRow(result.rows[0]);
+};
+
+export const listCallLists = async (userId?: number): Promise<CallList[]> => {
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    const filtered = userId 
+      ? store.callLists.filter(l => l.userId === userId)
+      : store.callLists;
+    return filtered.map(l => {
+      const user = store.users.find(u => u.id === l.userId);
+      const createdBy = store.users.find(u => u.id === l.createdById);
+      const items = store.callListItems.filter(i => i.callListId === l.id);
+      return {
+        ...l,
+        userName: user?.name,
+        createdByName: createdBy?.name,
+        itemCount: items.length,
+        completedCount: items.filter(i => i.status === "done").length
+      };
+    }).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) {
+    return [];
+  }
+  const query = userId
+    ? `SELECT cl.*, u.name AS user_name, cb.name AS created_by_name,
+         (SELECT COUNT(*) FROM call_list_items WHERE call_list_id = cl.id) AS item_count,
+         (SELECT COUNT(*) FROM call_list_items WHERE call_list_id = cl.id AND status = 'done') AS completed_count
+       FROM call_lists cl
+       LEFT JOIN users u ON u.id = cl.user_id
+       LEFT JOIN users cb ON cb.id = cl.created_by
+       WHERE cl.user_id = $1
+       ORDER BY cl.updated_at DESC`
+    : `SELECT cl.*, u.name AS user_name, cb.name AS created_by_name,
+         (SELECT COUNT(*) FROM call_list_items WHERE call_list_id = cl.id) AS item_count,
+         (SELECT COUNT(*) FROM call_list_items WHERE call_list_id = cl.id AND status = 'done') AS completed_count
+       FROM call_lists cl
+       LEFT JOIN users u ON u.id = cl.user_id
+       LEFT JOIN users cb ON cb.id = cl.created_by
+       ORDER BY cl.updated_at DESC`;
+  const result = await pool.query(query, userId ? [userId] : []);
+  return result.rows.map(mapCallListRow);
+};
+
+export const getCallList = async (id: number): Promise<CallList | null> => {
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    const list = store.callLists.find(l => l.id === id);
+    if (!list) return null;
+    const user = store.users.find(u => u.id === list.userId);
+    const createdBy = store.users.find(u => u.id === list.createdById);
+    const items = store.callListItems.filter(i => i.callListId === list.id);
+    return {
+      ...list,
+      userName: user?.name,
+      createdByName: createdBy?.name,
+      itemCount: items.length,
+      completedCount: items.filter(i => i.status === "done").length
+    };
+  }
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) {
+    return null;
+  }
+  const result = await pool.query(
+    `SELECT cl.*, u.name AS user_name, cb.name AS created_by_name,
+       (SELECT COUNT(*) FROM call_list_items WHERE call_list_id = cl.id) AS item_count,
+       (SELECT COUNT(*) FROM call_list_items WHERE call_list_id = cl.id AND status = 'done') AS completed_count
+     FROM call_lists cl
+     LEFT JOIN users u ON u.id = cl.user_id
+     LEFT JOIN users cb ON cb.id = cl.created_by
+     WHERE cl.id = $1`,
+    [id]
+  );
+  return result.rows.length > 0 ? mapCallListRow(result.rows[0]) : null;
+};
+
+export const updateCallList = async (id: number, name: string): Promise<CallList | null> => {
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    const list = store.callLists.find(l => l.id === id);
+    if (!list) return null;
+    list.name = name;
+    list.updatedAt = new Date().toISOString();
+    return getCallList(id);
+  }
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) {
+    return null;
+  }
+  const result = await pool.query(
+    `UPDATE call_lists SET name = $1, updated_at = NOW() WHERE id = $2 RETURNING *`,
+    [name, id]
+  );
+  return result.rows.length > 0 ? mapCallListRow(result.rows[0]) : null;
+};
+
+export const deleteCallList = async (id: number): Promise<boolean> => {
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    const idx = store.callLists.findIndex(l => l.id === id);
+    if (idx === -1) return false;
+    store.callLists.splice(idx, 1);
+    store.callListItems = store.callListItems.filter(i => i.callListId !== id);
+    return true;
+  }
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) {
+    return false;
+  }
+  const result = await pool.query(`DELETE FROM call_lists WHERE id = $1`, [id]);
+  return (result.rowCount ?? 0) > 0;
+};
+
+export const getCallListItems = async (callListId: number): Promise<CallListItem[]> => {
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    return store.callListItems
+      .filter(i => i.callListId === callListId)
+      .sort((a, b) => a.sequence - b.sequence)
+      .map(i => {
+        const lead = store.leads.find(l => l.id === i.leadId);
+        return {
+          ...i,
+          leadName: lead?.name,
+          leadPhone: lead?.phone ?? undefined
+        };
+      });
+  }
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) {
+    return [];
+  }
+  const result = await pool.query(
+    `SELECT cli.*, l.name AS lead_name, l.phone AS lead_phone
+     FROM call_list_items cli
+     LEFT JOIN leads l ON l.id = cli.lead_id
+     WHERE cli.call_list_id = $1
+     ORDER BY cli.sequence ASC`,
+    [callListId]
+  );
+  return result.rows.map(mapCallListItemRow);
+};
+
+export const addCallListItems = async (
+  callListId: number,
+  leadIds: number[]
+): Promise<CallListItem[]> => {
+  if (leadIds.length === 0) {
+    return [];
+  }
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    const list = store.callLists.find(l => l.id === callListId);
+    if (!list) return [];
+    const existingItems = store.callListItems.filter(i => i.callListId === callListId);
+    let maxSeq = existingItems.reduce((max, i) => Math.max(max, i.sequence), 0);
+    const items: CallListItem[] = [];
+    const now = new Date().toISOString();
+    for (const leadId of leadIds) {
+      maxSeq += 1;
+      const newItem: MemoryCallListItem = {
+        id: store.nextCallListItemId++,
+        callListId,
+        leadId,
+        sequence: maxSeq,
+        status: "pending",
+        completedAt: null,
+        createdAt: now
+      };
+      store.callListItems.push(newItem);
+      const lead = store.leads.find(l => l.id === leadId);
+      items.push({
+        ...newItem,
+        leadName: lead?.name,
+        leadPhone: lead?.phone ?? undefined
+      });
+    }
+    list.updatedAt = now;
+    return items;
+  }
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) {
+    return [];
+  }
+  // Get current max sequence
+  const maxSeqResult = await pool.query(
+    `SELECT COALESCE(MAX(sequence), 0) AS max_seq FROM call_list_items WHERE call_list_id = $1`,
+    [callListId]
+  );
+  let sequence = Number(maxSeqResult.rows[0].max_seq);
+
+  const items: CallListItem[] = [];
+  for (const leadId of leadIds) {
+    sequence += 1;
+    const result = await pool.query(
+      `INSERT INTO call_list_items (call_list_id, lead_id, sequence) 
+       VALUES ($1, $2, $3) 
+       ON CONFLICT DO NOTHING
+       RETURNING *`,
+      [callListId, leadId, sequence]
+    );
+    if (result.rows.length > 0) {
+      items.push(mapCallListItemRow(result.rows[0]));
+    }
+  }
+  // Update call list timestamp
+  await pool.query(`UPDATE call_lists SET updated_at = NOW() WHERE id = $1`, [callListId]);
+  return items;
+};
+
+export const markCallListItemDone = async (
+  callListId: number,
+  leadId: number
+): Promise<CallListItem | null> => {
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    const item = store.callListItems.find(i => i.callListId === callListId && i.leadId === leadId);
+    if (!item) return null;
+    item.status = "done";
+    item.completedAt = new Date().toISOString();
+    const lead = store.leads.find(l => l.id === item.leadId);
+    return {
+      ...item,
+      leadName: lead?.name,
+      leadPhone: lead?.phone ?? undefined
+    };
+  }
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) {
+    return null;
+  }
+  const result = await pool.query(
+    `UPDATE call_list_items 
+     SET status = 'done', completed_at = NOW() 
+     WHERE call_list_id = $1 AND lead_id = $2 
+     RETURNING *`,
+    [callListId, leadId]
+  );
+  return result.rows.length > 0 ? mapCallListItemRow(result.rows[0]) : null;
+};
+
+export const getNextCallListItem = async (
+  callListId: number,
+  currentLeadId: number
+): Promise<CallListItem | null> => {
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    const currentItem = store.callListItems.find(i => i.callListId === callListId && i.leadId === currentLeadId);
+    if (!currentItem) return null;
+    const nextItem = store.callListItems
+      .filter(i => i.callListId === callListId && i.sequence > currentItem.sequence && i.status === "pending")
+      .sort((a, b) => a.sequence - b.sequence)[0];
+    if (!nextItem) return null;
+    const lead = store.leads.find(l => l.id === nextItem.leadId);
+    return {
+      ...nextItem,
+      leadName: lead?.name,
+      leadPhone: lead?.phone ?? undefined
+    };
+  }
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) {
+    return null;
+  }
+  // Get current sequence
+  const currentResult = await pool.query(
+    `SELECT sequence FROM call_list_items WHERE call_list_id = $1 AND lead_id = $2`,
+    [callListId, currentLeadId]
+  );
+  if (currentResult.rows.length === 0) {
+    return null;
+  }
+  const currentSequence = Number(currentResult.rows[0].sequence);
+  
+  // Get next pending item
+  const result = await pool.query(
+    `SELECT cli.*, l.name AS lead_name, l.phone AS lead_phone
+     FROM call_list_items cli
+     LEFT JOIN leads l ON l.id = cli.lead_id
+     WHERE cli.call_list_id = $1 AND cli.sequence > $2 AND cli.status = 'pending'
+     ORDER BY cli.sequence ASC
+     LIMIT 1`,
+    [callListId, currentSequence]
+  );
+  return result.rows.length > 0 ? mapCallListItemRow(result.rows[0]) : null;
+};
+
+export const clearCallListItems = async (callListId: number): Promise<boolean> => {
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    store.callListItems = store.callListItems.filter(i => i.callListId !== callListId);
+    const list = store.callLists.find(l => l.id === callListId);
+    if (list) list.updatedAt = new Date().toISOString();
+    return true;
+  }
+  // PostgreSQL path continues below
+  if (false) {
+    return false;
+  }
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) {
+    return false;
+  }
+  await pool.query(`DELETE FROM call_list_items WHERE call_list_id = $1`, [callListId]);
+  await pool.query(`UPDATE call_lists SET updated_at = NOW() WHERE id = $1`, [callListId]);
+  return true;
+};
+
+export const getActiveCallListForUser = async (userId: number): Promise<CallList | null> => {
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    const activeList = store.callLists
+      .filter(l => l.userId === userId && l.isActive)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+    if (!activeList) return null;
+    const user = store.users.find(u => u.id === activeList.userId);
+    const createdBy = store.users.find(u => u.id === activeList.createdById);
+    const items = store.callListItems.filter(i => i.callListId === activeList.id);
+    return {
+      ...activeList,
+      userName: user?.name,
+      createdByName: createdBy?.name,
+      itemCount: items.length,
+      completedCount: items.filter(i => i.status === "done").length
+    };
+  }
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) {
+    return null;
+  }
+  const result = await pool.query(
+    `SELECT cl.*, u.name AS user_name, cb.name AS created_by_name,
+       (SELECT COUNT(*) FROM call_list_items WHERE call_list_id = cl.id) AS item_count,
+       (SELECT COUNT(*) FROM call_list_items WHERE call_list_id = cl.id AND status = 'done') AS completed_count
+     FROM call_lists cl
+     LEFT JOIN users u ON u.id = cl.user_id
+     LEFT JOIN users cb ON cb.id = cl.created_by
+     WHERE cl.user_id = $1 AND cl.is_active = true
+     ORDER BY cl.updated_at DESC
+     LIMIT 1`,
+    [userId]
+  );
+  return result.rows.length > 0 ? mapCallListRow(result.rows[0]) : null;
+};
+
+export const setActiveCallList = async (userId: number, callListId: number): Promise<boolean> => {
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    // Deactivate all other lists for this user
+    store.callLists.forEach(l => {
+      if (l.userId === userId) l.isActive = false;
+    });
+    // Activate the selected list
+    const list = store.callLists.find(l => l.id === callListId && l.userId === userId);
+    if (!list) return false;
+    list.isActive = true;
+    list.updatedAt = new Date().toISOString();
+    return true;
+  }
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) {
+    return false;
+  }
+  // Deactivate all other lists for this user
+  await pool.query(`UPDATE call_lists SET is_active = false WHERE user_id = $1`, [userId]);
+  // Activate the selected list
+  const result = await pool.query(
+    `UPDATE call_lists SET is_active = true, updated_at = NOW() WHERE id = $1 AND user_id = $2`,
+    [callListId, userId]
+  );
+  return (result.rowCount ?? 0) > 0;
 };

@@ -6,7 +6,7 @@ import { AuthCard } from "@/app/components/auth-card";
 import { readJson } from "@/app/components/http";
 import { useAuth } from "@/app/components/use-auth";
 import { useIsMobile } from "@/app/components/use-mobile";
-import type { Lead, LeadInput, LeadStatus, School, User } from "@/lib/types";
+import type { CallList, Lead, LeadInput, LeadStatus, School, User } from "@/lib/types";
 import type { UserLeadStats } from "@/lib/db";
 
 const emptyForm: LeadInput = {
@@ -68,6 +68,11 @@ export default function LeadsPage() {
   const [staffSearch, setStaffSearch] = useState("");
   const [adminSearch, setAdminSearch] = useState("");
   const [userStats, setUserStats] = useState<UserLeadStats[]>([]);
+  const [callLists, setCallLists] = useState<CallList[]>([]);
+  const [showCallListModal, setShowCallListModal] = useState(false);
+  const [newCallListName, setNewCallListName] = useState("");
+  const [selectedCallListId, setSelectedCallListId] = useState<number | null>(null);
+  const [replaceCallList, setReplaceCallList] = useState(false);
 
   const loadLeads = async () => {
     if (!currentUser) {
@@ -141,6 +146,75 @@ export default function LeadsPage() {
     setSchools(payload?.data ?? []);
   };
 
+  const loadCallLists = async () => {
+    if (!currentUser) {
+      return;
+    }
+    const response = await fetch("/api/call-lists");
+    if (!response.ok) {
+      return;
+    }
+    const payload = await readJson<{ data?: CallList[] }>(response);
+    setCallLists(payload?.data ?? []);
+  };
+
+  const handleAddToCallList = async (replace: boolean = false) => {
+    if (selectedLeadIds.length === 0) return;
+    
+    let listId = selectedCallListId;
+    
+    // Create new list if name provided
+    if (newCallListName.trim()) {
+      const response = await fetch("/api/call-lists", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: newCallListName.trim() })
+      });
+      if (!response.ok) {
+        setError("Failed to create call list");
+        return;
+      }
+      const payload = await readJson<{ data?: CallList }>(response);
+      listId = payload?.data?.id ?? null;
+    }
+    
+    if (!listId) {
+      setError("Please select a call list or enter a new list name");
+      return;
+    }
+    
+    // Clear existing items if replacing
+    if (replace) {
+      const clearResponse = await fetch(`/api/call-lists/${listId}/items`, {
+        method: "DELETE"
+      });
+      if (!clearResponse.ok) {
+        setError("Failed to clear existing items");
+        return;
+      }
+    }
+    
+    // Add leads to list
+    const response = await fetch(`/api/call-lists/${listId}/items`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ leadIds: selectedLeadIds })
+    });
+    
+    if (!response.ok) {
+      setError("Failed to add leads to call list");
+      return;
+    }
+    
+    setShowCallListModal(false);
+    setNewCallListName("");
+    setSelectedCallListId(null);
+    setReplaceCallList(false);
+    setSelectedLeadIds([]);
+    await loadCallLists();
+    alert(`${replace ? "Replaced" : "Added"} ${selectedLeadIds.length} leads in call list`);
+  };
+
   useEffect(() => {
     if (!currentUser) {
       return;
@@ -149,6 +223,7 @@ export default function LeadsPage() {
     loadUsers();
     loadSchools();
     loadUserStats();
+    loadCallLists();
   }, [currentUser, page]);
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -426,6 +501,11 @@ export default function LeadsPage() {
           <Link className="chip" href="/profile">
             Profile
           </Link>
+          {currentUser?.role === "staff" && (
+            <Link className="chip" href="/call-lists/my">
+              Call List
+            </Link>
+          )}
           {currentUser?.role === "admin" && (
             <>
               <Link className="chip" href="/assignments">
@@ -875,6 +955,68 @@ export default function LeadsPage() {
           {currentUser.role === "admin" && (
             <details className="card">
               <summary style={{ cursor: "pointer", fontWeight: 600 }}>
+                Add to Call List
+              </summary>
+              <div style={{ marginTop: 16 }}>
+                <p className="muted" style={{ marginBottom: 12 }}>
+                  Select leads from the table below, then add them to a call list.
+                </p>
+                <div style={{ marginBottom: 12 }}>
+                  <label>Select existing list</label>
+                  <select
+                    value={selectedCallListId ?? ""}
+                    onChange={(e) => {
+                      setSelectedCallListId(e.target.value ? Number(e.target.value) : null);
+                      if (e.target.value) setNewCallListName("");
+                    }}
+                  >
+                    <option value="">-- Select a list --</option>
+                    {callLists.map((list) => (
+                      <option key={list.id} value={list.id}>
+                        {list.name} ({list.itemCount ?? 0} items)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div style={{ marginBottom: 12 }}>
+                  <label>Or create new list</label>
+                  <input
+                    placeholder="New list name"
+                    value={newCallListName}
+                    onChange={(e) => {
+                      setNewCallListName(e.target.value);
+                      if (e.target.value) setSelectedCallListId(null);
+                    }}
+                  />
+                </div>
+                <div className="actions">
+                  <button
+                    className="primary"
+                    type="button"
+                    onClick={() => handleAddToCallList(false)}
+                    disabled={selectedLeadIds.length === 0}
+                  >
+                    Add {selectedLeadIds.length} leads
+                  </button>
+                  <button
+                    className="secondary"
+                    type="button"
+                    onClick={() => handleAddToCallList(true)}
+                    disabled={selectedLeadIds.length === 0 || !selectedCallListId}
+                  >
+                    Replace list
+                  </button>
+                  <Link href="/call-lists" className="chip light">
+                    Manage Call Lists
+                  </Link>
+                </div>
+              </div>
+            </details>
+          )}
+
+          {currentUser.role === "admin" && (
+            <details className="card">
+              <summary style={{ cursor: "pointer", fontWeight: 600 }}>
                 Bulk import leads
               </summary>
               <p className="muted" style={{ marginTop: 16 }}>
@@ -945,12 +1087,85 @@ export default function LeadsPage() {
             {isStaffMobile ? (
               <>
                 <div className="divider" />
-                <div className="actions" style={{ marginTop: 4 }}>
+                {callLists.length > 0 && (
+                  <div className="actions" style={{ marginTop: 4, flexWrap: "wrap" }}>
+                    <span style={{ fontWeight: 600, marginRight: 8 }}>Call List:</span>
+                    {callLists.map((list) => (
+                      <button
+                        key={list.id}
+                        type="button"
+                        className={`chip ${list.isActive ? "active orange" : "light"}`}
+                        onClick={async () => {
+                          // Set as active and navigate to first pending item
+                          await fetch(`/api/call-lists/${list.id}`, {
+                            method: "PUT",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ setActive: true })
+                          });
+                          const response = await fetch(`/api/call-lists/${list.id}`);
+                          if (response.ok) {
+                            const payload = await readJson<{ data?: CallList & { items?: { leadId: number; status: string }[] } }>(response);
+                            const firstPending = payload?.data?.items?.find(item => item.status === "pending");
+                            if (firstPending) {
+                              window.location.href = `/leads/${firstPending.leadId}`;
+                            } else {
+                              alert("No pending items in this list");
+                            }
+                          }
+                        }}
+                      >
+                        📋 {list.name} ({list.completedCount ?? 0}/{list.itemCount ?? 0})
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div className="divider" />
+                <div className="actions" style={{ marginTop: 4, flexWrap: "wrap", gap: 8 }}>
                   <input
                     placeholder="Search name, parent, phone"
                     value={staffSearch}
                     onChange={(event) => setStaffSearch(event.target.value)}
+                    style={{ flex: 1, minWidth: 150 }}
                   />
+                  <button
+                    type="button"
+                    className="chip active orange"
+                    disabled={staffFilteredLeads.length === 0}
+                    onClick={async () => {
+                      // Get or create a personal call list for the staff
+                      let listId: number | null = null;
+                      const existingList = callLists.find(l => l.name === currentUser?.name);
+                      if (existingList) {
+                        listId = existingList.id;
+                      } else {
+                        const response = await fetch("/api/call-lists", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ name: currentUser?.name || "My List" })
+                        });
+                        if (response.ok) {
+                          const payload = await readJson<{ data?: CallList }>(response);
+                          listId = payload?.data?.id ?? null;
+                        }
+                      }
+                      if (listId) {
+                        // Clear and replace with all filtered leads
+                        await fetch(`/api/call-lists/${listId}/items`, { method: "DELETE" });
+                        const leadIds = staffFilteredLeads.map(l => l.id);
+                        const response = await fetch(`/api/call-lists/${listId}/items`, {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ leadIds })
+                        });
+                        if (response.ok) {
+                          alert(`Added ${leadIds.length} leads to your call list`);
+                          await loadCallLists();
+                        }
+                      }
+                    }}
+                  >
+                    Set as Call List ({staffFilteredLeads.length})
+                  </button>
                 </div>
                 <div className="divider" />
                 <div className="chip-row">
@@ -969,35 +1184,35 @@ export default function LeadsPage() {
                 <div className="chip-row">
                   <button
                     type="button"
-                    className={`chip ${staffCallFilter === "all" ? "active" : "light"}`}
+                    className={`chip ${staffCallFilter === "all" ? "active orange" : "light"}`}
                     onClick={() => setStaffCallFilter("all")}
                   >
                     All Calls
                   </button>
                   <button
                     type="button"
-                    className={`chip ${staffCallFilter === "connected" ? "active" : "light"}`}
+                    className={`chip ${staffCallFilter === "connected" ? "active orange" : "light"}`}
                     onClick={() => setStaffCallFilter("connected")}
                   >
                     Connected
                   </button>
                   <button
                     type="button"
-                    className={`chip ${staffCallFilter === "not_connected" ? "active" : "light"}`}
+                    className={`chip ${staffCallFilter === "not_connected" ? "active orange" : "light"}`}
                     onClick={() => setStaffCallFilter("not_connected")}
                   >
                     Not Connected
                   </button>
                   <button
                     type="button"
-                    className={`chip ${staffCallFilter === "closed" ? "active" : "light"}`}
+                    className={`chip ${staffCallFilter === "closed" ? "active orange" : "light"}`}
                     onClick={() => setStaffCallFilter("closed")}
                   >
                     Closed
                   </button>
                   <button
                     type="button"
-                    className={`chip ${staffCallFilter === "with_followup" ? "active" : "light"}`}
+                    className={`chip ${staffCallFilter === "with_followup" ? "active orange" : "light"}`}
                     onClick={() => setStaffCallFilter("with_followup")}
                   >
                     With Followup

@@ -258,3 +258,29 @@ export const normalizeUserInput = (
     } satisfies UserInput
   };
 };
+
+export type CallList = {
+  id: number;
+  name: string;
+  userId: number;
+  userName?: string;
+  createdById: number;
+  createdByName?: string;
+  isActive: boolean;
+  itemCount?: number;
+  completedCount?: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CallListItem = {
+  id: number;
+  callListId: number;
+  leadId: number;
+  leadName?: string;
+  leadPhone?: string;
+  sequence: number;
+  status: "pending" | "done";
+  completedAt: string | null;
+  createdAt: string;
+};
