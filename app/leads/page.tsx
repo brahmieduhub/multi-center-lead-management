@@ -460,6 +460,12 @@ export default function LeadsPage() {
           (lead.parentName ?? "").toLowerCase().includes(query) ||
           normalizedPhone.includes(normalizedQuery)
         );
+      }).sort((a, b) => {
+        // Sort by followup date (earliest first), leads without followup at the end
+        if (!a.followupDate && !b.followupDate) return 0;
+        if (!a.followupDate) return 1;
+        if (!b.followupDate) return -1;
+        return a.followupDate.localeCompare(b.followupDate);
       })
     : leads;
   const adminFilteredLeads = !isStaffMobile
@@ -1244,9 +1250,15 @@ export default function LeadsPage() {
                         <span className={`status-pill ${getStatusClass(lead.status)}`}>
                           {lead.status}
                         </span>
-                        <span className="mobile-lead-sub">
-                          {lead.assignedDate ?? "No date"}
-                        </span>
+                        {lead.followupDate ? (
+                          <span className="mobile-lead-sub" style={{ color: "var(--primary)", fontWeight: 600 }}>
+                            📅 {lead.followupDate}
+                          </span>
+                        ) : (
+                          <span className="mobile-lead-sub">
+                            {lead.assignedDate ?? "No date"}
+                          </span>
+                        )}
                       </div>
                       <div className="mobile-lead-row">
                         <Link className="chip" href={`/leads/${lead.id}`}>
