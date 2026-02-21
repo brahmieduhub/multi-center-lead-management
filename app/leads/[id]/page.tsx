@@ -743,28 +743,6 @@ export default function LeadDetailPage() {
                   </button>
                 ))}
               </div>
-              {isStaffMobile && (
-                <div>
-                  <label>Lead Status</label>
-                  <div className="chip-row">
-                    {statusOptions.map((status) => (
-                      <button
-                        key={status}
-                        type="button"
-                        className={`chip ${form?.status === status ? "active orange" : "light"}`}
-                        onClick={() =>
-                          setForm((prev) => ({
-                            ...prev,
-                            status
-                          }))
-                        }
-                      >
-                        {status.toUpperCase()}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
               {interactionForm.type === "call" && (
                 <div className="grid" style={{ gap: 12 }}>
                   <div>
@@ -971,6 +949,28 @@ export default function LeadDetailPage() {
                   placeholder="Add call notes, next steps, or feedback..."
                 />
               </div>
+              {isStaffMobile && (
+                <div>
+                  <label>Lead Status</label>
+                  <div className="chip-row">
+                    {statusOptions.map((status) => (
+                      <button
+                        key={status}
+                        type="button"
+                        className={`chip ${form?.status === status ? "active orange" : "light"}`}
+                        onClick={() =>
+                          setForm((prev) => ({
+                            ...prev,
+                            status
+                          }))
+                        }
+                      >
+                        {status.toUpperCase()}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="actions">
                 <button
                   className={`primary ${isStaffMobile ? "full-width" : ""}`}
