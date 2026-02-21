@@ -64,6 +64,7 @@ export default function LeadsPage() {
   const [staffStatusFilter, setStaffStatusFilter] = useState<LeadStatus | "all">(
     "all"
   );
+  const [staffCallFilter, setStaffCallFilter] = useState<"all" | "connected" | "not_connected" | "closed" | "with_followup">("all");
   const [staffSearch, setStaffSearch] = useState("");
   const [adminSearch, setAdminSearch] = useState("");
   const [userStats, setUserStats] = useState<UserLeadStats[]>([]);
@@ -361,14 +362,28 @@ export default function LeadsPage() {
         if (staffStatusFilter !== "all" && lead.status !== staffStatusFilter) {
           return false;
         }
+        if (staffCallFilter === "connected" && lead.lastCallLevel !== "connected") {
+          return false;
+        }
+        if (staffCallFilter === "not_connected" && lead.lastCallLevel !== "not_connected") {
+          return false;
+        }
+        if (staffCallFilter === "closed" && lead.status !== "closed") {
+          return false;
+        }
+        if (staffCallFilter === "with_followup" && !lead.followupDate) {
+          return false;
+        }
         if (!staffSearch.trim()) {
           return true;
         }
         const query = staffSearch.trim().toLowerCase();
+        const normalizedQuery = query.replace(/\s+/g, "").replace(/^\+91/, "");
+        const normalizedPhone = (lead.phone ?? "").replace(/\s+/g, "").replace(/^\+91/, "");
         return (
           lead.name.toLowerCase().includes(query) ||
           (lead.parentName ?? "").toLowerCase().includes(query) ||
-          (lead.phone ?? "").toLowerCase().includes(query)
+          normalizedPhone.includes(normalizedQuery)
         );
       })
     : leads;
@@ -378,10 +393,12 @@ export default function LeadsPage() {
           return true;
         }
         const query = adminSearch.trim().toLowerCase();
+        const normalizedQuery = query.replace(/\s+/g, "").replace(/^\+91/, "");
+        const normalizedPhone = (lead.phone ?? "").replace(/\s+/g, "").replace(/^\+91/, "");
         return (
           lead.name.toLowerCase().includes(query) ||
           (lead.parentName ?? "").toLowerCase().includes(query) ||
-          (lead.phone ?? "").toLowerCase().includes(query)
+          normalizedPhone.includes(normalizedQuery)
         );
       })
     : leads;
@@ -947,6 +964,44 @@ export default function LeadsPage() {
                       {status === "all" ? "All Leads" : status.toUpperCase()}
                     </button>
                   ))}
+                </div>
+                <div className="divider" />
+                <div className="chip-row">
+                  <button
+                    type="button"
+                    className={`chip ${staffCallFilter === "all" ? "active" : "light"}`}
+                    onClick={() => setStaffCallFilter("all")}
+                  >
+                    All Calls
+                  </button>
+                  <button
+                    type="button"
+                    className={`chip ${staffCallFilter === "connected" ? "active" : "light"}`}
+                    onClick={() => setStaffCallFilter("connected")}
+                  >
+                    Connected
+                  </button>
+                  <button
+                    type="button"
+                    className={`chip ${staffCallFilter === "not_connected" ? "active" : "light"}`}
+                    onClick={() => setStaffCallFilter("not_connected")}
+                  >
+                    Not Connected
+                  </button>
+                  <button
+                    type="button"
+                    className={`chip ${staffCallFilter === "closed" ? "active" : "light"}`}
+                    onClick={() => setStaffCallFilter("closed")}
+                  >
+                    Closed
+                  </button>
+                  <button
+                    type="button"
+                    className={`chip ${staffCallFilter === "with_followup" ? "active" : "light"}`}
+                    onClick={() => setStaffCallFilter("with_followup")}
+                  >
+                    With Followup
+                  </button>
                 </div>
                 <div className="divider" />
                 <div className="grid" style={{ gap: 12 }}>

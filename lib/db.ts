@@ -269,6 +269,7 @@ const mapRow = (row: any): Lead => ({
   assignedDate: row.assigned_date
     ? new Date(row.assigned_date).toISOString().slice(0, 10)
     : null,
+  lastCallLevel: row.last_call_level ?? null,
   createdAt: row.created_at ? new Date(row.created_at).toISOString() : "",
   updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : ""
 });
@@ -449,7 +450,17 @@ export const listLeads = async (filters: LeadFilters = {}): Promise<Lead[]> => {
     });
     const start = filters.offset ?? 0;
     const end = filters.limit ? start + filters.limit : undefined;
-    return sorted.slice(start, end);
+    const leadsWithCallLevel = sorted.slice(start, end).map((lead) => {
+      const interactions = store.interactions.filter((i) => i.leadId === lead.id);
+      const lastInteraction = interactions.sort((a, b) => 
+        b.createdAt.localeCompare(a.createdAt)
+      )[0];
+      return {
+        ...lead,
+        lastCallLevel: lastInteraction?.callLevel ?? null
+      };
+    });
+    return leadsWithCallLevel;
   }
 
   await ensureTable();
@@ -486,7 +497,10 @@ export const listLeads = async (filters: LeadFilters = {}): Promise<Lead[]> => {
 
   const result = await pool.query(
     `
-    SELECT leads.*, schools.name AS school_name
+    SELECT leads.*, schools.name AS school_name,
+      (SELECT call_level FROM lead_interactions 
+       WHERE lead_id = leads.id 
+       ORDER BY created_at DESC LIMIT 1) AS last_call_level
     FROM leads
     LEFT JOIN schools ON schools.id = leads.school_id
     ${whereClause}

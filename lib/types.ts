@@ -18,6 +18,7 @@ export type Lead = {
   lastProcessedAt: string | null;
   assignedUserId: number | null;
   assignedDate: string | null;
+  lastCallLevel?: string | null;
   createdAt: string;
   updatedAt: string;
 };
