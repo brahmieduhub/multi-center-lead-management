@@ -49,7 +49,11 @@ export const GET = async (request: Request) => {
         u.email as staff_email,
         l.comments,
         MAX(i.created_at) as last_interaction_date,
-        EXTRACT(DAY FROM (CURRENT_DATE - MAX(i.created_at)::date))::int as days_since_last_interaction
+        CASE 
+          WHEN MAX(i.created_at) IS NOT NULL 
+          THEN EXTRACT(DAY FROM (CURRENT_DATE - MAX(i.created_at)::date))::int
+          ELSE NULL
+        END as days_since_last_interaction
       FROM leads l
       JOIN users u ON l.assigned_user_id = u.id
       LEFT JOIN schools s ON l.school_id = s.id
@@ -88,9 +92,13 @@ export const GET = async (request: Request) => {
       paramIndex++;
     }
 
-    query += ` ORDER BY days_overdue DESC, l.followup_date ASC`;
+    query += ` ORDER BY (CURRENT_DATE - l.followup_date) DESC, l.followup_date ASC`;
 
     const result = await pool.query(query, params);
+    
+    console.log('Detail query:', query);
+    console.log('Detail params:', params);
+    console.log('Detail result count:', result.rows.length);
 
     return NextResponse.json({ data: result.rows });
   } catch (err) {

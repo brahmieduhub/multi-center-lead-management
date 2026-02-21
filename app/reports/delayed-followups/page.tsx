@@ -98,13 +98,21 @@ export default function DelayedFollowupsPage() {
     
     try {
       const params = new URLSearchParams({ staffId: String(staffId) });
-      const response = await fetch(`/api/reports/delayed-followups/detail?${params}`);
+      const url = `/api/reports/delayed-followups/detail?${params}`;
+      console.log('Fetching detailed leads:', url);
+      
+      const response = await fetch(url);
       if (!response.ok) {
+        const errorText = await response.text();
+        console.error('API error:', response.status, errorText);
         throw new Error("Failed to load detailed leads");
       }
       const payload = await response.json();
+      console.log('Detailed leads response:', payload);
+      console.log('Number of leads:', payload.data?.length || 0);
       setDetailedLeads(payload.data || []);
     } catch (err) {
+      console.error('Error loading detailed leads:', err);
       setError(err instanceof Error ? err.message : "Unknown error");
     } finally {
       setLoading(false);
