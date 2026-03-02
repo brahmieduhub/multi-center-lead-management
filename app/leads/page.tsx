@@ -97,6 +97,11 @@ export default function LeadsPage() {
         if (staffFilters.status) params.set("status", staffFilters.status);
         if (staffFilters.followupDate)
           params.set("followupDate", staffFilters.followupDate);
+      } else if (currentUser.role === "staff" && isMobile) {
+        // Staff mobile filters
+        if (staffStatusFilter !== "all") params.set("status", staffStatusFilter);
+        if (staffCallFilter !== "all") params.set("callFilter", staffCallFilter);
+        if (staffSearch.trim()) params.set("search", staffSearch.trim());
       }
       params.set("page", String(page));
       params.set("pageSize", String(pageSize));
@@ -234,7 +239,7 @@ export default function LeadsPage() {
     loadSchools();
     loadUserStats();
     loadCallLists();
-  }, [currentUser, page]);
+  }, [currentUser, page, staffStatusFilter, staffCallFilter, staffSearch]);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -442,50 +447,7 @@ export default function LeadsPage() {
     }
   };
 
-  const staffFilteredLeadsAll = isStaffMobile
-    ? leads.filter((lead) => {
-        if (staffStatusFilter !== "all" && lead.status !== staffStatusFilter) {
-          return false;
-        }
-        if (staffCallFilter === "connected" && lead.lastCallLevel !== "connected") {
-          return false;
-        }
-        if (staffCallFilter === "not_connected" && lead.lastCallLevel !== "not_connected") {
-          return false;
-        }
-        if (staffCallFilter === "closed" && lead.status !== "closed") {
-          return false;
-        }
-        if (staffCallFilter === "with_followup" && !lead.followupDate) {
-          return false;
-        }
-        if (!staffSearch.trim()) {
-          return true;
-        }
-        const query = staffSearch.trim().toLowerCase();
-        const normalizedQuery = query.replace(/\s+/g, "").replace(/^\+91/, "");
-        const normalizedPhone = (lead.phone ?? "").replace(/\s+/g, "").replace(/^\+91/, "");
-        return (
-          lead.name.toLowerCase().includes(query) ||
-          (lead.parentName ?? "").toLowerCase().includes(query) ||
-          normalizedPhone.includes(normalizedQuery)
-        );
-      }).sort((a, b) => {
-        // Sort by followup date (earliest first), leads without followup at the end
-        if (!a.followupDate && !b.followupDate) return 0;
-        if (!a.followupDate) return 1;
-        if (!b.followupDate) return -1;
-        return a.followupDate.localeCompare(b.followupDate);
-      })
-    : leads;
-  
-  // Client-side pagination for staff mobile filtered results
-  const staffFilteredTotal = isStaffMobile ? staffFilteredLeadsAll.length : 0;
-  const staffFilteredPages = isStaffMobile ? Math.ceil(staffFilteredTotal / pageSize) : 1;
-  const staffCurrentPage = isStaffMobile ? Math.min(page, Math.max(1, staffFilteredPages)) : page;
-  const staffFilteredLeads = isStaffMobile
-    ? staffFilteredLeadsAll.slice((staffCurrentPage - 1) * pageSize, staffCurrentPage * pageSize)
-    : leads;
+  const staffFilteredLeads = leads;
   const staffDesktopFilteredLeads =
     !isMobile && currentUser?.role === "staff"
       ? leads.filter((lead) => {
@@ -1292,7 +1254,7 @@ export default function LeadsPage() {
                       if (listId) {
                         // Clear and replace with all filtered leads
                         await fetch(`/api/call-lists/${listId}/items`, { method: "DELETE" });
-                        const leadIds = staffFilteredLeadsAll.map(l => l.id);
+                        const leadIds = staffFilteredLeads.map(l => l.id);
                         const response = await fetch(`/api/call-lists/${listId}/items`, {
                           method: "POST",
                           headers: { "Content-Type": "application/json" },
@@ -1305,7 +1267,7 @@ export default function LeadsPage() {
                       }
                     }}
                   >
-                    Set as Call List ({staffFilteredTotal})
+                    Set as Call List ({total})
                   </button>
                 </div>
                 <div className="divider" />
@@ -1558,61 +1520,31 @@ export default function LeadsPage() {
               </>
             )}
 
-            {isStaffMobile && staffFilteredTotal > 0 && (
-              <div className="actions" style={{ marginTop: 12 }}>
-                <button
-                  className="secondary"
-                  type="button"
-                  disabled={staffCurrentPage <= 1}
-                  onClick={() => setPage((prev) => Math.max(1, prev - 1))}
-                >
-                  Prev
-                </button>
-                <span className="muted">
-                  Page {staffCurrentPage} of {Math.max(1, staffFilteredPages)} ({staffFilteredTotal} leads)
-                </span>
-                <button
-                  className="secondary"
-                  type="button"
-                  disabled={staffCurrentPage >= staffFilteredPages}
-                  onClick={() =>
-                    setPage((prev) =>
-                      Math.min(prev + 1, staffFilteredPages)
-                    )
-                  }
-                >
-                  Next
-                </button>
-              </div>
-            )}
-
-            {!isStaffMobile && (
-              <div className="actions" style={{ marginTop: 12 }}>
-                <button
-                  className="secondary"
-                  type="button"
-                  disabled={page <= 1}
-                  onClick={() => setPage((prev) => Math.max(1, prev - 1))}
-                >
-                  Prev
-                </button>
-                <span className="muted">
-                  Page {page} of {Math.max(1, Math.ceil(total / pageSize))}
-                </span>
-                <button
-                  className="secondary"
-                  type="button"
-                  disabled={page >= Math.ceil(total / pageSize)}
-                  onClick={() =>
-                    setPage((prev) =>
-                      Math.min(prev + 1, Math.ceil(total / pageSize))
-                    )
-                  }
-                >
-                  Next
-                </button>
-              </div>
-            )}
+            <div className="actions" style={{ marginTop: 12 }}>
+              <button
+                className="secondary"
+                type="button"
+                disabled={page <= 1}
+                onClick={() => setPage((prev) => Math.max(1, prev - 1))}
+              >
+                Prev
+              </button>
+              <span className="muted">
+                Page {page} of {Math.max(1, Math.ceil(total / pageSize))}
+              </span>
+              <button
+                className="secondary"
+                type="button"
+                disabled={page >= Math.ceil(total / pageSize)}
+                onClick={() =>
+                  setPage((prev) =>
+                    Math.min(prev + 1, Math.ceil(total / pageSize))
+                  )
+                }
+              >
+                Next
+              </button>
+            </div>
           </div>
         </>
       )}
