@@ -442,7 +442,7 @@ export default function LeadsPage() {
     }
   };
 
-  const staffFilteredLeads = isStaffMobile
+  const staffFilteredLeadsAll = isStaffMobile
     ? leads.filter((lead) => {
         if (staffStatusFilter !== "all" && lead.status !== staffStatusFilter) {
           return false;
@@ -477,6 +477,14 @@ export default function LeadsPage() {
         if (!b.followupDate) return -1;
         return a.followupDate.localeCompare(b.followupDate);
       })
+    : leads;
+  
+  // Client-side pagination for staff mobile filtered results
+  const staffFilteredTotal = isStaffMobile ? staffFilteredLeadsAll.length : 0;
+  const staffFilteredPages = isStaffMobile ? Math.ceil(staffFilteredTotal / pageSize) : 1;
+  const staffCurrentPage = isStaffMobile ? Math.min(page, Math.max(1, staffFilteredPages)) : page;
+  const staffFilteredLeads = isStaffMobile
+    ? staffFilteredLeadsAll.slice((staffCurrentPage - 1) * pageSize, staffCurrentPage * pageSize)
     : leads;
   const staffDesktopFilteredLeads =
     !isMobile && currentUser?.role === "staff"
@@ -1254,7 +1262,10 @@ export default function LeadsPage() {
                   <input
                     placeholder="Search name, parent, phone"
                     value={staffSearch}
-                    onChange={(event) => setStaffSearch(event.target.value)}
+                    onChange={(event) => {
+                      setStaffSearch(event.target.value);
+                      setPage(1);
+                    }}
                     style={{ flex: 1, minWidth: 150 }}
                   />
                   <button
@@ -1281,7 +1292,7 @@ export default function LeadsPage() {
                       if (listId) {
                         // Clear and replace with all filtered leads
                         await fetch(`/api/call-lists/${listId}/items`, { method: "DELETE" });
-                        const leadIds = staffFilteredLeads.map(l => l.id);
+                        const leadIds = staffFilteredLeadsAll.map(l => l.id);
                         const response = await fetch(`/api/call-lists/${listId}/items`, {
                           method: "POST",
                           headers: { "Content-Type": "application/json" },
@@ -1294,7 +1305,7 @@ export default function LeadsPage() {
                       }
                     }}
                   >
-                    Set as Call List ({staffFilteredLeads.length})
+                    Set as Call List ({staffFilteredTotal})
                   </button>
                 </div>
                 <div className="divider" />
@@ -1304,7 +1315,10 @@ export default function LeadsPage() {
                       key={status}
                       type="button"
                       className={`chip ${status === staffStatusFilter ? "active orange" : "light"}`}
-                      onClick={() => setStaffStatusFilter(status)}
+                      onClick={() => {
+                        setStaffStatusFilter(status);
+                        setPage(1);
+                      }}
                     >
                       {status === "all" ? "All Leads" : status.toUpperCase()}
                     </button>
@@ -1315,35 +1329,50 @@ export default function LeadsPage() {
                   <button
                     type="button"
                     className={`chip ${staffCallFilter === "all" ? "active orange" : "light"}`}
-                    onClick={() => setStaffCallFilter("all")}
+                    onClick={() => {
+                      setStaffCallFilter("all");
+                      setPage(1);
+                    }}
                   >
                     All Calls
                   </button>
                   <button
                     type="button"
                     className={`chip ${staffCallFilter === "connected" ? "active orange" : "light"}`}
-                    onClick={() => setStaffCallFilter("connected")}
+                    onClick={() => {
+                      setStaffCallFilter("connected");
+                      setPage(1);
+                    }}
                   >
                     Connected
                   </button>
                   <button
                     type="button"
                     className={`chip ${staffCallFilter === "not_connected" ? "active orange" : "light"}`}
-                    onClick={() => setStaffCallFilter("not_connected")}
+                    onClick={() => {
+                      setStaffCallFilter("not_connected");
+                      setPage(1);
+                    }}
                   >
                     Not Connected
                   </button>
                   <button
                     type="button"
                     className={`chip ${staffCallFilter === "closed" ? "active orange" : "light"}`}
-                    onClick={() => setStaffCallFilter("closed")}
+                    onClick={() => {
+                      setStaffCallFilter("closed");
+                      setPage(1);
+                    }}
                   >
                     Closed
                   </button>
                   <button
                     type="button"
                     className={`chip ${staffCallFilter === "with_followup" ? "active orange" : "light"}`}
-                    onClick={() => setStaffCallFilter("with_followup")}
+                    onClick={() => {
+                      setStaffCallFilter("with_followup");
+                      setPage(1);
+                    }}
                   >
                     With Followup
                   </button>
@@ -1529,31 +1558,61 @@ export default function LeadsPage() {
               </>
             )}
 
-            <div className="actions" style={{ marginTop: 12 }}>
-              <button
-                className="secondary"
-                type="button"
-                disabled={page <= 1}
-                onClick={() => setPage((prev) => Math.max(1, prev - 1))}
-              >
-                Prev
-              </button>
-              <span className="muted">
-                Page {page} of {Math.max(1, Math.ceil(total / pageSize))}
-              </span>
-              <button
-                className="secondary"
-                type="button"
-                disabled={page >= Math.ceil(total / pageSize)}
-                onClick={() =>
-                  setPage((prev) =>
-                    Math.min(prev + 1, Math.ceil(total / pageSize))
-                  )
-                }
-              >
-                Next
-              </button>
-            </div>
+            {isStaffMobile && staffFilteredTotal > 0 && (
+              <div className="actions" style={{ marginTop: 12 }}>
+                <button
+                  className="secondary"
+                  type="button"
+                  disabled={staffCurrentPage <= 1}
+                  onClick={() => setPage((prev) => Math.max(1, prev - 1))}
+                >
+                  Prev
+                </button>
+                <span className="muted">
+                  Page {staffCurrentPage} of {Math.max(1, staffFilteredPages)} ({staffFilteredTotal} leads)
+                </span>
+                <button
+                  className="secondary"
+                  type="button"
+                  disabled={staffCurrentPage >= staffFilteredPages}
+                  onClick={() =>
+                    setPage((prev) =>
+                      Math.min(prev + 1, staffFilteredPages)
+                    )
+                  }
+                >
+                  Next
+                </button>
+              </div>
+            )}
+
+            {!isStaffMobile && (
+              <div className="actions" style={{ marginTop: 12 }}>
+                <button
+                  className="secondary"
+                  type="button"
+                  disabled={page <= 1}
+                  onClick={() => setPage((prev) => Math.max(1, prev - 1))}
+                >
+                  Prev
+                </button>
+                <span className="muted">
+                  Page {page} of {Math.max(1, Math.ceil(total / pageSize))}
+                </span>
+                <button
+                  className="secondary"
+                  type="button"
+                  disabled={page >= Math.ceil(total / pageSize)}
+                  onClick={() =>
+                    setPage((prev) =>
+                      Math.min(prev + 1, Math.ceil(total / pageSize))
+                    )
+                  }
+                >
+                  Next
+                </button>
+              </div>
+            )}
           </div>
         </>
       )}
