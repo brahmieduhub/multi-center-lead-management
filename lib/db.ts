@@ -371,6 +371,8 @@ type LeadFilters = {
   schoolId?: number;
   status?: LeadStatus;
   followupDate?: string;
+  callFilter?: string;
+  search?: string;
   limit?: number;
   offset?: number;
 };
@@ -482,7 +484,18 @@ export const getNextLeadForUser = async (
 export const listLeads = async (filters: LeadFilters = {}): Promise<Lead[]> => {
   if (!hasPostgres()) {
     const store = getMemoryStore();
-    const filtered = store.leads.filter((lead) => {
+    const leadsWithCallLevel = store.leads.map((lead) => {
+      const interactions = store.interactions.filter((i) => i.leadId === lead.id);
+      const lastInteraction = interactions.sort((a, b) => 
+        b.createdAt.localeCompare(a.createdAt)
+      )[0];
+      return {
+        ...lead,
+        lastCallLevel: lastInteraction?.callLevel ?? null
+      };
+    });
+    
+    const filtered = leadsWithCallLevel.filter((lead) => {
       if (
         filters.assignedUserId !== undefined &&
         filters.assignedUserId !== null &&
@@ -499,29 +512,48 @@ export const listLeads = async (filters: LeadFilters = {}): Promise<Lead[]> => {
       if (filters.followupDate && lead.followupDate !== filters.followupDate) {
         return false;
       }
+      
+      // Staff mobile filters
+      if (filters.callFilter) {
+        if (filters.callFilter === "connected" && lead.lastCallLevel !== "connected") {
+          return false;
+        }
+        if (filters.callFilter === "not_connected" && lead.lastCallLevel !== "not_connected") {
+          return false;
+        }
+        if (filters.callFilter === "closed" && lead.status !== "closed") {
+          return false;
+        }
+        if (filters.callFilter === "with_followup" && !lead.followupDate) {
+          return false;
+        }
+      }
+      
+      if (filters.search) {
+        const query = filters.search.toLowerCase();
+        const normalizedQuery = query.replace(/\s+/g, "").replace(/^\+91/, "");
+        const normalizedPhone = (lead.phone ?? "").replace(/\s+/g, "").replace(/^\+91/, "");
+        const matches = 
+          lead.name.toLowerCase().includes(query) ||
+          (lead.parentName ?? "").toLowerCase().includes(query) ||
+          normalizedPhone.includes(normalizedQuery);
+        if (!matches) return false;
+      }
+      
       return true;
     });
+    
     const sorted = [...filtered].sort((a, b) => {
-      if (a.assignedDate && b.assignedDate) {
-        return a.assignedDate.localeCompare(b.assignedDate);
-      }
-      if (a.assignedDate) return -1;
-      if (b.assignedDate) return 1;
-      return b.id - a.id;
+      // Sort by followup date (earliest first), leads without followup at the end
+      if (!a.followupDate && !b.followupDate) return b.id - a.id;
+      if (!a.followupDate) return 1;
+      if (!b.followupDate) return -1;
+      return a.followupDate.localeCompare(b.followupDate);
     });
+    
     const start = filters.offset ?? 0;
     const end = filters.limit ? start + filters.limit : undefined;
-    const leadsWithCallLevel = sorted.slice(start, end).map((lead) => {
-      const interactions = store.interactions.filter((i) => i.leadId === lead.id);
-      const lastInteraction = interactions.sort((a, b) => 
-        b.createdAt.localeCompare(a.createdAt)
-      )[0];
-      return {
-        ...lead,
-        lastCallLevel: lastInteraction?.callLevel ?? null
-      };
-    });
-    return leadsWithCallLevel;
+    return sorted.slice(start, end);
   }
 
   await ensureTable();
@@ -549,6 +581,29 @@ export const listLeads = async (filters: LeadFilters = {}): Promise<Lead[]> => {
     values.push(filters.followupDate);
     conditions.push(`followup_date = $${values.length}`);
   }
+  
+  // Staff mobile filters
+  if (filters.callFilter) {
+    if (filters.callFilter === "connected") {
+      conditions.push(`(SELECT call_level FROM lead_interactions WHERE lead_id = leads.id ORDER BY created_at DESC LIMIT 1) = 'connected'`);
+    } else if (filters.callFilter === "not_connected") {
+      conditions.push(`(SELECT call_level FROM lead_interactions WHERE lead_id = leads.id ORDER BY created_at DESC LIMIT 1) = 'not_connected'`);
+    } else if (filters.callFilter === "closed") {
+      conditions.push(`leads.status = 'closed'`);
+    } else if (filters.callFilter === "with_followup") {
+      conditions.push(`leads.followup_date IS NOT NULL`);
+    }
+  }
+  
+  if (filters.search) {
+    values.push(`%${filters.search.toLowerCase()}%`);
+    const searchParam = `$${values.length}`;
+    conditions.push(`(
+      LOWER(leads.name) LIKE ${searchParam} OR 
+      LOWER(leads.parent_name) LIKE ${searchParam} OR 
+      REPLACE(REPLACE(leads.phone, ' ', ''), '+91', '') LIKE REPLACE(REPLACE(${searchParam}, ' ', ''), '%', '')
+    )`);
+  }
 
   const whereClause = conditions.length
     ? `WHERE ${conditions.join(" AND ")}`
@@ -565,7 +620,12 @@ export const listLeads = async (filters: LeadFilters = {}): Promise<Lead[]> => {
     FROM leads
     LEFT JOIN schools ON schools.id = leads.school_id
     ${whereClause}
-    ORDER BY leads.assigned_date ASC NULLS LAST, leads.id DESC
+    ORDER BY 
+      CASE WHEN leads.followup_date IS NOT NULL 
+           THEN leads.followup_date 
+           ELSE '9999-12-31'::date 
+      END ASC, 
+      leads.id DESC
     ${limitClause}
     ${offsetClause};
   `,
@@ -669,7 +729,18 @@ export const listLeadIdsForAssignment = async (filters: {
 export const countLeads = async (filters: LeadFilters = {}): Promise<number> => {
   if (!hasPostgres()) {
     const store = getMemoryStore();
-    return store.leads.filter((lead) => {
+    const leadsWithCallLevel = store.leads.map((lead) => {
+      const interactions = store.interactions.filter((i) => i.leadId === lead.id);
+      const lastInteraction = interactions.sort((a, b) => 
+        b.createdAt.localeCompare(a.createdAt)
+      )[0];
+      return {
+        ...lead,
+        lastCallLevel: lastInteraction?.callLevel ?? null
+      };
+    });
+    
+    return leadsWithCallLevel.filter((lead) => {
       if (
         filters.assignedUserId !== undefined &&
         filters.assignedUserId !== null &&
@@ -686,6 +757,34 @@ export const countLeads = async (filters: LeadFilters = {}): Promise<number> => 
       if (filters.followupDate && lead.followupDate !== filters.followupDate) {
         return false;
       }
+      
+      // Staff mobile filters
+      if (filters.callFilter) {
+        if (filters.callFilter === "connected" && lead.lastCallLevel !== "connected") {
+          return false;
+        }
+        if (filters.callFilter === "not_connected" && lead.lastCallLevel !== "not_connected") {
+          return false;
+        }
+        if (filters.callFilter === "closed" && lead.status !== "closed") {
+          return false;
+        }
+        if (filters.callFilter === "with_followup" && !lead.followupDate) {
+          return false;
+        }
+      }
+      
+      if (filters.search) {
+        const query = filters.search.toLowerCase();
+        const normalizedQuery = query.replace(/\s+/g, "").replace(/^\+91/, "");
+        const normalizedPhone = (lead.phone ?? "").replace(/\s+/g, "").replace(/^\+91/, "");
+        const matches = 
+          lead.name.toLowerCase().includes(query) ||
+          (lead.parentName ?? "").toLowerCase().includes(query) ||
+          normalizedPhone.includes(normalizedQuery);
+        if (!matches) return false;
+      }
+      
       return true;
     }).length;
   }
@@ -714,6 +813,29 @@ export const countLeads = async (filters: LeadFilters = {}): Promise<number> => 
   if (filters.followupDate) {
     values.push(filters.followupDate);
     conditions.push(`followup_date = $${values.length}`);
+  }
+  
+  // Staff mobile filters
+  if (filters.callFilter) {
+    if (filters.callFilter === "connected") {
+      conditions.push(`(SELECT call_level FROM lead_interactions WHERE lead_id = leads.id ORDER BY created_at DESC LIMIT 1) = 'connected'`);
+    } else if (filters.callFilter === "not_connected") {
+      conditions.push(`(SELECT call_level FROM lead_interactions WHERE lead_id = leads.id ORDER BY created_at DESC LIMIT 1) = 'not_connected'`);
+    } else if (filters.callFilter === "closed") {
+      conditions.push(`leads.status = 'closed'`);
+    } else if (filters.callFilter === "with_followup") {
+      conditions.push(`leads.followup_date IS NOT NULL`);
+    }
+  }
+  
+  if (filters.search) {
+    values.push(`%${filters.search.toLowerCase()}%`);
+    const searchParam = `$${values.length}`;
+    conditions.push(`(
+      LOWER(leads.name) LIKE ${searchParam} OR 
+      LOWER(leads.parent_name) LIKE ${searchParam} OR 
+      REPLACE(REPLACE(leads.phone, ' ', ''), '+91', '') LIKE REPLACE(REPLACE(${searchParam}, ' ', ''), '%', '')
+    )`);
   }
 
   const whereClause = conditions.length

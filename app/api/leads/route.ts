@@ -14,6 +14,8 @@ export const GET = async (request: Request) => {
   const schoolId = schoolIdRaw ? Number(schoolIdRaw) : undefined;
   const status = searchParams.get("status") ?? undefined;
   const followupDate = searchParams.get("followupDate") ?? undefined;
+  const callFilter = searchParams.get("callFilter") ?? undefined;
+  const search = searchParams.get("search") ?? undefined;
   const page = Number(searchParams.get("page") ?? "1");
   const pageSize = Math.min(Number(searchParams.get("pageSize") ?? "50"), 200);
   const offset = (page - 1) * pageSize;
@@ -32,6 +34,8 @@ export const GET = async (request: Request) => {
           schoolId: Number.isFinite(schoolId) ? schoolId : undefined,
           status: status as any,
           followupDate,
+          callFilter,
+          search,
           limit: pageSize,
           offset
         };

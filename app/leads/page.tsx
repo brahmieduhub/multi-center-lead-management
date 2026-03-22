@@ -97,6 +97,11 @@ export default function LeadsPage() {
         if (staffFilters.status) params.set("status", staffFilters.status);
         if (staffFilters.followupDate)
           params.set("followupDate", staffFilters.followupDate);
+      } else if (currentUser.role === "staff" && isMobile) {
+        // Staff mobile filters
+        if (staffStatusFilter !== "all") params.set("status", staffStatusFilter);
+        if (staffCallFilter !== "all") params.set("callFilter", staffCallFilter);
+        if (staffSearch.trim()) params.set("search", staffSearch.trim());
       }
       params.set("page", String(page));
       params.set("pageSize", String(pageSize));
@@ -234,7 +239,7 @@ export default function LeadsPage() {
     loadSchools();
     loadUserStats();
     loadCallLists();
-  }, [currentUser, page]);
+  }, [currentUser, page, staffStatusFilter, staffCallFilter, staffSearch]);
 
   // Reset page to 1 when staff mobile filters change
   useEffect(() => {
@@ -456,42 +461,7 @@ export default function LeadsPage() {
     }
   };
 
-  const staffFilteredLeads = isStaffMobile
-    ? leads.filter((lead) => {
-        if (staffStatusFilter !== "all" && lead.status !== staffStatusFilter) {
-          return false;
-        }
-        if (staffCallFilter === "connected" && lead.lastCallLevel !== "connected") {
-          return false;
-        }
-        if (staffCallFilter === "not_connected" && lead.lastCallLevel !== "not_connected") {
-          return false;
-        }
-        if (staffCallFilter === "closed" && lead.status !== "closed") {
-          return false;
-        }
-        if (staffCallFilter === "with_followup" && !lead.followupDate) {
-          return false;
-        }
-        if (!staffSearch.trim()) {
-          return true;
-        }
-        const query = staffSearch.trim().toLowerCase();
-        const normalizedQuery = query.replace(/\s+/g, "").replace(/^\+91/, "");
-        const normalizedPhone = (lead.phone ?? "").replace(/\s+/g, "").replace(/^\+91/, "");
-        return (
-          lead.name.toLowerCase().includes(query) ||
-          (lead.parentName ?? "").toLowerCase().includes(query) ||
-          normalizedPhone.includes(normalizedQuery)
-        );
-      }).sort((a, b) => {
-        // Sort by followup date (earliest first), leads without followup at the end
-        if (!a.followupDate && !b.followupDate) return 0;
-        if (!a.followupDate) return 1;
-        if (!b.followupDate) return -1;
-        return a.followupDate.localeCompare(b.followupDate);
-      })
-    : leads;
+  const staffFilteredLeads = leads;
   const staffDesktopFilteredLeads =
     !isMobile && currentUser?.role === "staff"
       ? leads.filter((lead) => {
@@ -1268,7 +1238,10 @@ export default function LeadsPage() {
                   <input
                     placeholder="Search name, parent, phone"
                     value={staffSearch}
-                    onChange={(event) => setStaffSearch(event.target.value)}
+                    onChange={(event) => {
+                      setStaffSearch(event.target.value);
+                      setPage(1);
+                    }}
                     style={{ flex: 1, minWidth: 150 }}
                   />
                   <button
@@ -1308,7 +1281,7 @@ export default function LeadsPage() {
                       }
                     }}
                   >
-                    Set as Call List ({staffFilteredLeads.length})
+                    Set as Call List ({total})
                   </button>
                 </div>
                 <div className="divider" />
@@ -1318,7 +1291,10 @@ export default function LeadsPage() {
                       key={status}
                       type="button"
                       className={`chip ${status === staffStatusFilter ? "active orange" : "light"}`}
-                      onClick={() => setStaffStatusFilter(status)}
+                      onClick={() => {
+                        setStaffStatusFilter(status);
+                        setPage(1);
+                      }}
                     >
                       {status === "all" ? "All Leads" : status.toUpperCase()}
                     </button>
@@ -1329,35 +1305,50 @@ export default function LeadsPage() {
                   <button
                     type="button"
                     className={`chip ${staffCallFilter === "all" ? "active orange" : "light"}`}
-                    onClick={() => setStaffCallFilter("all")}
+                    onClick={() => {
+                      setStaffCallFilter("all");
+                      setPage(1);
+                    }}
                   >
                     All Calls
                   </button>
                   <button
                     type="button"
                     className={`chip ${staffCallFilter === "connected" ? "active orange" : "light"}`}
-                    onClick={() => setStaffCallFilter("connected")}
+                    onClick={() => {
+                      setStaffCallFilter("connected");
+                      setPage(1);
+                    }}
                   >
                     Connected
                   </button>
                   <button
                     type="button"
                     className={`chip ${staffCallFilter === "not_connected" ? "active orange" : "light"}`}
-                    onClick={() => setStaffCallFilter("not_connected")}
+                    onClick={() => {
+                      setStaffCallFilter("not_connected");
+                      setPage(1);
+                    }}
                   >
                     Not Connected
                   </button>
                   <button
                     type="button"
                     className={`chip ${staffCallFilter === "closed" ? "active orange" : "light"}`}
-                    onClick={() => setStaffCallFilter("closed")}
+                    onClick={() => {
+                      setStaffCallFilter("closed");
+                      setPage(1);
+                    }}
                   >
                     Closed
                   </button>
                   <button
                     type="button"
                     className={`chip ${staffCallFilter === "with_followup" ? "active orange" : "light"}`}
-                    onClick={() => setStaffCallFilter("with_followup")}
+                    onClick={() => {
+                      setStaffCallFilter("with_followup");
+                      setPage(1);
+                    }}
                   >
                     With Followup
                   </button>
