@@ -236,6 +236,20 @@ export default function LeadsPage() {
     loadCallLists();
   }, [currentUser, page]);
 
+  // Reset page to 1 when staff mobile filters change
+  useEffect(() => {
+    if (isStaffMobile) {
+      setPage(1);
+    }
+  }, [staffStatusFilter, staffCallFilter, staffSearch, isStaffMobile]);
+
+  // Reset page to 1 when admin search changes
+  useEffect(() => {
+    if (!isMobile && adminSearch) {
+      setPage(1);
+    }
+  }, [adminSearch, isMobile]);
+
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setLoading(true);
