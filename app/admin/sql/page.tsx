@@ -194,7 +194,7 @@ export default function AdminSqlPage() {
               </div>
             </div>
             <label style={{ marginTop: 16 }}>
-              SQL (SELECT or UPDATE; SELECT max 500 rows)
+              SQL (SELECT, UPDATE, or DELETE; SELECT max 500 rows)
             </label>
             <textarea
               value={sql}

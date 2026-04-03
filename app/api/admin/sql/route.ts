@@ -13,6 +13,8 @@ const isSelectOnly = (sql: string) => {
 
 const isUpdate = (sql: string) => sql.trim().toLowerCase().startsWith("update");
 
+const isDelete = (sql: string) => sql.trim().toLowerCase().startsWith("delete");
+
 const hasLimit = (sql: string) => /\blimit\s+\d+/i.test(sql);
 
 export const POST = async (req: Request) => {
@@ -31,9 +33,9 @@ export const POST = async (req: Request) => {
   }
 
   let finalSql = normalizeSql(sql);
-  if (!isSelectOnly(finalSql) && !isUpdate(finalSql)) {
+  if (!isSelectOnly(finalSql) && !isUpdate(finalSql) && !isDelete(finalSql)) {
     return NextResponse.json(
-      { error: "Only SELECT or UPDATE queries are allowed" },
+      { error: "Only SELECT, UPDATE, or DELETE queries are allowed" },
       { status: 400 }
     );
   }
