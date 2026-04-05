@@ -136,6 +136,38 @@ export default function AdminSqlPage() {
     setError(null);
   };
 
+  const downloadCSV = () => {
+    if (!result || result.rows.length === 0) return;
+
+    const headers = result.fields;
+    const rows = result.rows.map((row) =>
+      headers.map((field) => {
+        const value = row[field];
+        if (value === null || value === undefined) return "";
+        const str = String(value);
+        // Escape quotes and wrap in quotes if contains comma or newline
+        if (str.includes('"') || str.includes(",") || str.includes("\n")) {
+          return `"${str.replace(/"/g, '""')}"`;
+        }
+        return str;
+      })
+    );
+
+    const csvContent = [
+      headers.join(","),
+      ...rows.map((row) => row.join(","))
+    ].join("\n");
+
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const link = document.createElement("a");
+    const url = URL.createObjectURL(blob);
+    link.setAttribute("href", url);
+    link.setAttribute("download", `sql-results-${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
   return (
     <div className="grid" style={{ gap: 24 }}>
       <div className="actions spread">
@@ -307,6 +339,14 @@ export default function AdminSqlPage() {
                       Rows: {result.rowCount}
                     </p>
                   </div>
+                  {result.rows.length > 0 && (
+                    <button
+                      className="secondary"
+                      onClick={downloadCSV}
+                    >
+                      Download CSV
+                    </button>
+                  )}
                 </div>
                 {result.rows.length > 0 ? (
                   <div className="table-wrapper">
