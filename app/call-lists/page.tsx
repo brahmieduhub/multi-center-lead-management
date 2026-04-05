@@ -15,6 +15,8 @@ export default function CallListsPage() {
   const [error, setError] = useState<string | null>(null);
   const [newListName, setNewListName] = useState("");
   const [selectedList, setSelectedList] = useState<(CallList & { items?: CallListItem[] }) | null>(null);
+  const [nameFilter, setNameFilter] = useState("");
+  const [phoneFilter, setPhoneFilter] = useState("");
 
   const loadCallLists = async () => {
     if (!currentUser) return;
@@ -237,6 +239,31 @@ export default function CallListsPage() {
               Close
             </button>
           </div>
+          
+          {/* Filters */}
+          <div className="actions" style={{ marginTop: 16, marginBottom: 16 }}>
+            <input
+              placeholder="Filter by name..."
+              value={nameFilter}
+              onChange={(e) => setNameFilter(e.target.value)}
+              style={{ width: 200 }}
+            />
+            <input
+              placeholder="Filter by phone..."
+              value={phoneFilter}
+              onChange={(e) => setPhoneFilter(e.target.value)}
+              style={{ width: 200 }}
+            />
+            {(nameFilter || phoneFilter) && (
+              <button
+                className="chip light"
+                onClick={() => { setNameFilter(""); setPhoneFilter(""); }}
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          
           {selectedList.items && selectedList.items.length > 0 ? (
             <div className="table-wrapper" style={{ marginTop: 16 }}>
               <table>
@@ -249,7 +276,17 @@ export default function CallListsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {selectedList.items.map((item) => (
+                  {selectedList.items
+                    .filter((item) => {
+                      const matchesName = nameFilter
+                        ? (item.leadName ?? "").toLowerCase().includes(nameFilter.toLowerCase())
+                        : true;
+                      const matchesPhone = phoneFilter
+                        ? (item.leadPhone ?? "").replace(/\s/g, "").includes(phoneFilter.replace(/\s/g, ""))
+                        : true;
+                      return matchesName && matchesPhone;
+                    })
+                    .map((item) => (
                     <tr key={item.id}>
                       <td>{item.sequence}</td>
                       <td>

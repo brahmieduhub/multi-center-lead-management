@@ -70,6 +70,7 @@ export default function LeadsPage() {
     "all"
   );
   const [staffCallFilter, setStaffCallFilter] = useState<"all" | "connected" | "not_connected" | "closed" | "with_followup">("all");
+  const [staffInterestFilter, setStaffInterestFilter] = useState<"all" | "positive" | "warm">("all");
   const [staffSearch, setStaffSearch] = useState("");
   const [adminSearch, setAdminSearch] = useState("");
   const [userStats, setUserStats] = useState<UserLeadStats[]>([]);
@@ -101,6 +102,7 @@ export default function LeadsPage() {
         // Staff mobile filters
         if (staffStatusFilter !== "all") params.set("status", staffStatusFilter);
         if (staffCallFilter !== "all") params.set("callFilter", staffCallFilter);
+        if (staffInterestFilter !== "all") params.set("interestFilter", staffInterestFilter);
         if (staffSearch.trim()) params.set("search", staffSearch.trim());
       }
       params.set("page", String(page));
@@ -239,14 +241,14 @@ export default function LeadsPage() {
     loadSchools();
     loadUserStats();
     loadCallLists();
-  }, [currentUser, page, staffStatusFilter, staffCallFilter, staffSearch]);
+  }, [currentUser, page, staffStatusFilter, staffCallFilter, staffInterestFilter, staffSearch]);
 
   // Reset page to 1 when staff mobile filters change
   useEffect(() => {
     if (isStaffMobile) {
       setPage(1);
     }
-  }, [staffStatusFilter, staffCallFilter, staffSearch, isStaffMobile]);
+  }, [staffStatusFilter, staffCallFilter, staffInterestFilter, staffSearch, isStaffMobile]);
 
   // Reset page to 1 when admin search changes
   useEffect(() => {
@@ -537,6 +539,9 @@ export default function LeadsPage() {
             <>
               <Link className="chip" href="/assignments">
                 Assignments
+              </Link>
+              <Link className="chip" href="/reports">
+                Reports
               </Link>
               <Link className="chip" href="/reports/eod">
                 EOD Report
@@ -1351,6 +1356,39 @@ export default function LeadsPage() {
                     }}
                   >
                     With Followup
+                  </button>
+                </div>
+                <div className="divider" />
+                <div className="chip-row">
+                  <button
+                    type="button"
+                    className={`chip ${staffInterestFilter === "all" ? "active orange" : "light"}`}
+                    onClick={() => {
+                      setStaffInterestFilter("all");
+                      setPage(1);
+                    }}
+                  >
+                    All Interest
+                  </button>
+                  <button
+                    type="button"
+                    className={`chip ${staffInterestFilter === "positive" ? "active orange" : "light"}`}
+                    onClick={() => {
+                      setStaffInterestFilter("positive");
+                      setPage(1);
+                    }}
+                  >
+                    Positive
+                  </button>
+                  <button
+                    type="button"
+                    className={`chip ${staffInterestFilter === "warm" ? "active orange" : "light"}`}
+                    onClick={() => {
+                      setStaffInterestFilter("warm");
+                      setPage(1);
+                    }}
+                  >
+                    Warm
                   </button>
                 </div>
                 <div className="divider" />

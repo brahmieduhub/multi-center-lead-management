@@ -13,6 +13,8 @@ export default function MyCallListPage() {
   const [callList, setCallList] = useState<(CallList & { items?: CallListItem[] }) | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [nameFilter, setNameFilter] = useState("");
+  const [phoneFilter, setPhoneFilter] = useState("");
 
   const loadMyCallList = async () => {
     if (!currentUser) return;
@@ -123,9 +125,42 @@ export default function MyCallListPage() {
           </div>
 
           <div className="card">
+            {/* Filters */}
+            <div className="actions" style={{ marginBottom: 16 }}>
+              <input
+                placeholder="Filter by name..."
+                value={nameFilter}
+                onChange={(e) => setNameFilter(e.target.value)}
+                style={{ flex: 1 }}
+              />
+              <input
+                placeholder="Filter by phone..."
+                value={phoneFilter}
+                onChange={(e) => setPhoneFilter(e.target.value)}
+                style={{ flex: 1 }}
+              />
+              {(nameFilter || phoneFilter) && (
+                <button
+                  className="chip light"
+                  onClick={() => { setNameFilter(""); setPhoneFilter(""); }}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
             <div className="grid" style={{ gap: 8 }}>
               {callList.items && callList.items.length > 0 ? (
-                callList.items.map((item, index) => (
+                callList.items
+                  .filter((item) => {
+                    const matchesName = nameFilter
+                      ? (item.leadName ?? "").toLowerCase().includes(nameFilter.toLowerCase())
+                      : true;
+                    const matchesPhone = phoneFilter
+                      ? (item.leadPhone ?? "").replace(/\s/g, "").includes(phoneFilter.replace(/\s/g, ""))
+                      : true;
+                    return matchesName && matchesPhone;
+                  })
+                  .map((item, index) => (
                   <div
                     key={item.id}
                     className="mobile-lead-card card soft"

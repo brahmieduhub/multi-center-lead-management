@@ -37,6 +37,7 @@ type MemoryCallListItem = {
 
 type MemoryStore = {
   leads: Lead[];
+  deletedLeads: (Lead & { deletedAt: string; deletedBy: number | null })[];
   interactions: Interaction[];
   schools: School[];
   users: UserRecord[];
@@ -68,6 +69,7 @@ const getMemoryStore = (): MemoryStore => {
   if (!globalRef.__leadStore) {
     globalRef.__leadStore = {
       leads: [],
+      deletedLeads: [],
       interactions: [],
       schools: [],
       users: [],
@@ -88,6 +90,7 @@ const getMemoryStore = (): MemoryStore => {
   const store = globalRef.__leadStore;
   if (!store.callLists) store.callLists = [];
   if (!store.callListItems) store.callListItems = [];
+  if (!store.deletedLeads) store.deletedLeads = [];
   if (!store.nextCallListId) store.nextCallListId = 1;
   if (!store.nextCallListItemId) store.nextCallListItemId = 1;
 
@@ -306,6 +309,29 @@ const ensureTable = async () => {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
   `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS deleted_leads (
+      id INTEGER PRIMARY KEY,
+      school_id INTEGER,
+      name TEXT NOT NULL,
+      gender TEXT,
+      email TEXT,
+      phone TEXT,
+      parent_name TEXT,
+      status TEXT NOT NULL,
+      followup_date DATE,
+      source_of_data TEXT,
+      comments TEXT,
+      last_processed_at TIMESTAMPTZ,
+      assigned_user_id INTEGER,
+      assigned_date DATE,
+      created_at TIMESTAMPTZ NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL,
+      deleted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      deleted_by INTEGER REFERENCES users(id)
+    );
+  `);
 };
 
 const mapRow = (row: any): Lead => ({
@@ -367,11 +393,12 @@ export const getStorageMode = (): StorageMode =>
   hasPostgres() ? "postgres" : "memory";
 
 type LeadFilters = {
-  assignedUserId?: number;
+  assignedUserId?: number | null;
   schoolId?: number;
   status?: LeadStatus;
   followupDate?: string;
   callFilter?: string;
+  interestFilter?: string;
   search?: string;
   limit?: number;
   offset?: number;
@@ -529,6 +556,21 @@ export const listLeads = async (filters: LeadFilters = {}): Promise<Lead[]> => {
         }
       }
       
+      if (filters.interestFilter) {
+        const interactions = store.interactions.filter((i) => i.leadId === lead.id);
+        const lastInteraction = interactions.sort((a, b) => 
+          b.createdAt.localeCompare(a.createdAt)
+        )[0];
+        const lastInterestLevel = lastInteraction?.interestLevel ?? null;
+        
+        if (filters.interestFilter === "positive" && lastInterestLevel !== "Positive") {
+          return false;
+        }
+        if (filters.interestFilter === "warm" && lastInterestLevel !== "Warm") {
+          return false;
+        }
+      }
+      
       if (filters.search) {
         const query = filters.search.toLowerCase();
         const normalizedQuery = query.replace(/\s+/g, "").replace(/^\+91/, "");
@@ -568,6 +610,8 @@ export const listLeads = async (filters: LeadFilters = {}): Promise<Lead[]> => {
   if (filters.assignedUserId !== undefined && filters.assignedUserId !== null) {
     values.push(filters.assignedUserId);
     conditions.push(`assigned_user_id = $${values.length}`);
+  } else if (filters.assignedUserId === null) {
+    conditions.push(`assigned_user_id IS NULL`);
   }
   if (filters.schoolId) {
     values.push(filters.schoolId);
@@ -592,6 +636,14 @@ export const listLeads = async (filters: LeadFilters = {}): Promise<Lead[]> => {
       conditions.push(`leads.status = 'closed'`);
     } else if (filters.callFilter === "with_followup") {
       conditions.push(`leads.followup_date IS NOT NULL`);
+    }
+  }
+  
+  if (filters.interestFilter) {
+    if (filters.interestFilter === "positive") {
+      conditions.push(`(SELECT interest_level FROM lead_interactions WHERE lead_id = leads.id ORDER BY created_at DESC LIMIT 1) = 'Positive'`);
+    } else if (filters.interestFilter === "warm") {
+      conditions.push(`(SELECT interest_level FROM lead_interactions WHERE lead_id = leads.id ORDER BY created_at DESC LIMIT 1) = 'Warm'`);
     }
   }
   
@@ -774,6 +826,21 @@ export const countLeads = async (filters: LeadFilters = {}): Promise<number> => 
         }
       }
       
+      if (filters.interestFilter) {
+        const interactions = store.interactions.filter((i) => i.leadId === lead.id);
+        const lastInteraction = interactions.sort((a, b) => 
+          b.createdAt.localeCompare(a.createdAt)
+        )[0];
+        const lastInterestLevel = lastInteraction?.interestLevel ?? null;
+        
+        if (filters.interestFilter === "positive" && lastInterestLevel !== "Positive") {
+          return false;
+        }
+        if (filters.interestFilter === "warm" && lastInterestLevel !== "Warm") {
+          return false;
+        }
+      }
+      
       if (filters.search) {
         const query = filters.search.toLowerCase();
         const normalizedQuery = query.replace(/\s+/g, "").replace(/^\+91/, "");
@@ -801,6 +868,8 @@ export const countLeads = async (filters: LeadFilters = {}): Promise<number> => 
   if (filters.assignedUserId !== undefined && filters.assignedUserId !== null) {
     values.push(filters.assignedUserId);
     conditions.push(`assigned_user_id = $${values.length}`);
+  } else if (filters.assignedUserId === null) {
+    conditions.push(`assigned_user_id IS NULL`);
   }
   if (filters.schoolId) {
     values.push(filters.schoolId);
@@ -825,6 +894,14 @@ export const countLeads = async (filters: LeadFilters = {}): Promise<number> => 
       conditions.push(`leads.status = 'closed'`);
     } else if (filters.callFilter === "with_followup") {
       conditions.push(`leads.followup_date IS NOT NULL`);
+    }
+  }
+  
+  if (filters.interestFilter) {
+    if (filters.interestFilter === "positive") {
+      conditions.push(`(SELECT interest_level FROM lead_interactions WHERE lead_id = leads.id ORDER BY created_at DESC LIMIT 1) = 'Positive'`);
+    } else if (filters.interestFilter === "warm") {
+      conditions.push(`(SELECT interest_level FROM lead_interactions WHERE lead_id = leads.id ORDER BY created_at DESC LIMIT 1) = 'Warm'`);
     }
   }
   
@@ -1102,6 +1179,7 @@ export const deleteAllLeads = async (options?: { deleteSchools?: boolean }) => {
     const store = getMemoryStore();
     store.interactions = [];
     store.leads = [];
+    store.deletedLeads = [];
     if (deleteSchools) {
       store.schools = [];
       store.nextSchoolId = 1;
@@ -1117,10 +1195,261 @@ export const deleteAllLeads = async (options?: { deleteSchools?: boolean }) => {
     return;
   }
   await pool.query(`DELETE FROM lead_interactions;`);
+  await pool.query(`DELETE FROM deleted_leads;`);
   await pool.query(`DELETE FROM leads;`);
   if (deleteSchools) {
     await pool.query(`DELETE FROM schools;`);
   }
+};
+
+// Soft delete - move lead to archive
+export const softDeleteLead = async (id: number, deletedBy?: number): Promise<boolean> => {
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    const leadIndex = store.leads.findIndex((l) => l.id === id);
+    if (leadIndex === -1) return false;
+    
+    const lead = store.leads[leadIndex];
+    const deletedLead = {
+      ...lead,
+      deletedAt: new Date().toISOString(),
+      deletedBy: deletedBy ?? null
+    };
+    store.deletedLeads.unshift(deletedLead);
+    store.leads.splice(leadIndex, 1);
+    return true;
+  }
+
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) {
+    return false;
+  }
+
+  // Insert into deleted_leads first
+  await pool.query(
+    `
+    INSERT INTO deleted_leads (
+      id, school_id, name, gender, email, phone, parent_name, status,
+      followup_date, source_of_data, comments, last_processed_at,
+      assigned_user_id, assigned_date, created_at, updated_at, deleted_by
+    )
+    SELECT 
+      id, school_id, name, gender, email, phone, parent_name, status,
+      followup_date, source_of_data, comments, last_processed_at,
+      assigned_user_id, assigned_date, created_at, updated_at, $2
+    FROM leads WHERE id = $1;
+  `,
+    [id, deletedBy ?? null]
+  );
+
+  // Delete from leads
+  const result = await pool.query(
+    `DELETE FROM leads WHERE id = $1;`,
+    [id]
+  );
+  return (result.rowCount ?? 0) > 0;
+};
+
+// Bulk soft delete - move multiple leads to archive by filter
+export const bulkSoftDeleteLeads = async (filters: {
+  schoolId?: number;
+  status?: LeadStatus;
+  assignedUserId?: number | null;
+  leadIds?: number[];
+}, deletedBy?: number): Promise<number> => {
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    let leadsToDelete = store.leads;
+    
+    if (filters.leadIds && filters.leadIds.length > 0) {
+      leadsToDelete = leadsToDelete.filter((l) => filters.leadIds!.includes(l.id));
+    }
+    if (filters.schoolId !== undefined) {
+      leadsToDelete = leadsToDelete.filter((l) => l.schoolId === filters.schoolId);
+    }
+    if (filters.status) {
+      leadsToDelete = leadsToDelete.filter((l) => l.status === filters.status);
+    }
+    if (filters.assignedUserId !== undefined) {
+      leadsToDelete = leadsToDelete.filter((l) => l.assignedUserId === filters.assignedUserId);
+    }
+    
+    const now = new Date().toISOString();
+    const deletedLeads = leadsToDelete.map((lead) => ({
+      ...lead,
+      deletedAt: now,
+      deletedBy: deletedBy ?? null
+    }));
+    
+    store.deletedLeads.unshift(...deletedLeads);
+    const idsToDelete = new Set(leadsToDelete.map((l) => l.id));
+    store.leads = store.leads.filter((l) => !idsToDelete.has(l.id));
+    return deletedLeads.length;
+  }
+
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) {
+    return 0;
+  }
+
+  // Build WHERE clause based on filters
+  const conditions: string[] = [];
+  const values: Array<string | number | null | number[]> = [deletedBy ?? null];
+
+  if (filters.leadIds && filters.leadIds.length > 0) {
+    values.push(filters.leadIds);
+    conditions.push(`id = ANY($${values.length}::int[])`);
+  }
+  if (filters.schoolId !== undefined) {
+    values.push(filters.schoolId);
+    conditions.push(`school_id = $${values.length}`);
+  }
+  if (filters.status) {
+    values.push(filters.status);
+    conditions.push(`status = $${values.length}`);
+  }
+  if (filters.assignedUserId !== undefined) {
+    if (filters.assignedUserId === null) {
+      conditions.push(`assigned_user_id IS NULL`);
+    } else {
+      values.push(filters.assignedUserId);
+      conditions.push(`assigned_user_id = $${values.length}`);
+    }
+  }
+
+  if (conditions.length === 0) {
+    throw new Error("At least one filter must be specified for bulk delete");
+  }
+
+  const whereClause = `WHERE ${conditions.join(" AND ")}`;
+
+  // Insert into deleted_leads
+  await pool.query(
+    `
+    INSERT INTO deleted_leads (
+      id, school_id, name, gender, email, phone, parent_name, status,
+      followup_date, source_of_data, comments, last_processed_at,
+      assigned_user_id, assigned_date, created_at, updated_at, deleted_by
+    )
+    SELECT 
+      id, school_id, name, gender, email, phone, parent_name, status,
+      followup_date, source_of_data, comments, last_processed_at,
+      assigned_user_id, assigned_date, created_at, updated_at, $1
+    FROM leads
+    ${whereClause};
+  `,
+    values
+  );
+
+  // Delete from leads
+  const result = await pool.query(
+    `DELETE FROM leads ${whereClause};`,
+    values
+  );
+  return result.rowCount ?? 0;
+};
+
+// Restore lead from archive
+export const restoreLead = async (id: number): Promise<Lead | null> => {
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    const deletedIndex = store.deletedLeads.findIndex((l) => l.id === id);
+    if (deletedIndex === -1) return null;
+    
+    const deletedLead = store.deletedLeads[deletedIndex];
+    const { deletedAt, deletedBy, ...lead } = deletedLead;
+    store.leads.unshift(lead as Lead);
+    store.deletedLeads.splice(deletedIndex, 1);
+    return lead as Lead;
+  }
+
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) {
+    return null;
+  }
+
+  // Insert back into leads
+  await pool.query(
+    `
+    INSERT INTO leads (
+      id, school_id, name, gender, email, phone, parent_name, status,
+      followup_date, source_of_data, comments, last_processed_at,
+      assigned_user_id, assigned_date, created_at, updated_at
+    )
+    SELECT 
+      id, school_id, name, gender, email, phone, parent_name, status,
+      followup_date, source_of_data, comments, last_processed_at,
+      assigned_user_id, assigned_date, created_at, updated_at
+    FROM deleted_leads WHERE id = $1;
+  `,
+    [id]
+  );
+
+  // Delete from deleted_leads
+  await pool.query(`DELETE FROM deleted_leads WHERE id = $1;`, [id]);
+
+  // Return the restored lead
+  return getLead(id);
+};
+
+// List archived leads
+export const listDeletedLeads = async (): Promise<Lead[]> => {
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    return store.deletedLeads.map((l) => {
+      const { deletedAt, deletedBy, ...lead } = l;
+      return lead as Lead;
+    });
+  }
+
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) {
+    return [];
+  }
+
+  const result = await pool.query(
+    `
+    SELECT 
+      d.*, 
+      s.name AS school_name,
+      u.name AS deleted_by_name
+    FROM deleted_leads d
+    LEFT JOIN schools s ON s.id = d.school_id
+    LEFT JOIN users u ON u.id = d.deleted_by
+    ORDER BY d.deleted_at DESC;
+  `
+  );
+
+  return result.rows.map((row: any) => ({
+    id: Number(row.id),
+    schoolId: row.school_id ?? null,
+    schoolName: row.school_name ?? null,
+    name: row.name,
+    gender: row.gender ?? null,
+    email: row.email ?? null,
+    phone: row.phone ?? null,
+    parentName: row.parent_name ?? null,
+    status: row.status,
+    followupDate: row.followup_date
+      ? new Date(row.followup_date).toISOString().slice(0, 10)
+      : null,
+    sourceOfData: row.source_of_data ?? null,
+    comments: row.comments ?? null,
+    lastProcessedAt: row.last_processed_at
+      ? new Date(row.last_processed_at).toISOString()
+      : null,
+    assignedUserId: row.assigned_user_id ?? null,
+    assignedDate: row.assigned_date
+      ? new Date(row.assigned_date).toISOString().slice(0, 10)
+      : null,
+    lastCallLevel: null,
+    createdAt: row.created_at ? new Date(row.created_at).toISOString() : "",
+    updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : ""
+  }));
 };
 
 export const listInteractions = async (
@@ -1828,7 +2157,7 @@ export const addInteraction = async (
 
 export const bulkAssignLeads = async (
   leadIds: number[],
-  assignedUserId: number,
+  assignedUserId: number | null,
   assignedDates?: string[]
 ) => {
   if (!hasPostgres()) {
@@ -1842,7 +2171,7 @@ export const bulkAssignLeads = async (
       const dateIndex = idx % dateCount;
       return {
         ...lead,
-        assignedUserId,
+        assignedUserId: assignedUserId ?? null,
         assignedDate: dates[dateIndex] ?? lead.assignedDate
       };
     });

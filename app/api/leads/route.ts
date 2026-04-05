@@ -15,6 +15,7 @@ export const GET = async (request: Request) => {
   const status = searchParams.get("status") ?? undefined;
   const followupDate = searchParams.get("followupDate") ?? undefined;
   const callFilter = searchParams.get("callFilter") ?? undefined;
+  const interestFilter = searchParams.get("interestFilter") ?? undefined;
   const search = searchParams.get("search") ?? undefined;
   const page = Number(searchParams.get("page") ?? "1");
   const pageSize = Math.min(Number(searchParams.get("pageSize") ?? "50"), 200);
@@ -35,6 +36,7 @@ export const GET = async (request: Request) => {
           status: status as any,
           followupDate,
           callFilter,
+          interestFilter,
           search,
           limit: pageSize,
           offset
