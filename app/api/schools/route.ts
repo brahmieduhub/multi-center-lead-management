@@ -2,13 +2,17 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { createSchool, listSchools } from "@/lib/db";
 
-export const GET = async () => {
+export const GET = async (request: Request) => {
   const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   }
 
-  const schools = await listSchools();
+  const { searchParams } = new URL(request.url);
+  const assignedTo = searchParams.get("assignedTo");
+  const assignedUserId = assignedTo ? Number(assignedTo) : undefined;
+
+  const schools = await listSchools(assignedUserId);
   return NextResponse.json({ data: schools });
 };
 

@@ -1986,11 +1986,20 @@ export const updateUserEmail = async (
   };
 };
 
-export const listSchools = async (): Promise<School[]> => {
+export const listSchools = async (assignedUserId?: number): Promise<School[]> => {
   if (!hasPostgres()) {
-    return [...getMemoryStore().schools].sort((a, b) =>
-      a.name.localeCompare(b.name)
-    );
+    const store = getMemoryStore();
+    let filteredSchools = [...store.schools];
+    if (assignedUserId) {
+      const schoolIdsWithLeads = new Set(
+        store.leads
+          .filter(lead => lead.assignedUserId === assignedUserId)
+          .map(lead => lead.schoolId)
+          .filter((id): id is number => id !== null && id !== undefined)
+      );
+      filteredSchools = filteredSchools.filter(school => schoolIdsWithLeads.has(school.id));
+    }
+    return filteredSchools.sort((a, b) => a.name.localeCompare(b.name));
   }
 
   await ensureTable();
@@ -1998,11 +2007,13 @@ export const listSchools = async (): Promise<School[]> => {
   if (!pool) {
     return [];
   }
-  const result = await pool.query(
-    `
-    SELECT * FROM schools ORDER BY name ASC;
-  `
-  );
+  let query = `
+    SELECT DISTINCT s.* FROM schools s
+    ${assignedUserId ? 'JOIN leads l ON l.school_id = s.id AND l.assigned_user_id = $1' : ''}
+    ORDER BY s.name ASC
+  `;
+  const params = assignedUserId ? [assignedUserId] : [];
+  const result = await pool.query(query, params);
   return result.rows.map((row: any) => ({
     id: Number(row.id),
     name: row.name
@@ -2658,6 +2669,7 @@ const mapCallListItemRow = (row: any): CallListItem => ({
   leadId: Number(row.lead_id),
   leadName: row.lead_name ?? undefined,
   leadPhone: row.lead_phone ?? undefined,
+  leadSchoolName: row.lead_school_name ?? undefined,
   sequence: Number(row.sequence),
   status: row.status as "pending" | "done",
   completedAt: row.completed_at ? new Date(row.completed_at).toISOString() : null,
@@ -2829,10 +2841,12 @@ export const getCallListItems = async (callListId: number): Promise<CallListItem
       .sort((a, b) => a.sequence - b.sequence)
       .map(i => {
         const lead = store.leads.find(l => l.id === i.leadId);
+        const school = lead?.schoolId ? store.schools.find(s => s.id === lead.schoolId) : null;
         return {
           ...i,
           leadName: lead?.name,
-          leadPhone: lead?.phone ?? undefined
+          leadPhone: lead?.phone ?? undefined,
+          leadSchoolName: school?.name
         };
       });
   }
@@ -2842,9 +2856,10 @@ export const getCallListItems = async (callListId: number): Promise<CallListItem
     return [];
   }
   const result = await pool.query(
-    `SELECT cli.*, l.name AS lead_name, l.phone AS lead_phone
+    `SELECT cli.*, l.name AS lead_name, l.phone AS lead_phone, s.name AS lead_school_name
      FROM call_list_items cli
      LEFT JOIN leads l ON l.id = cli.lead_id
+     LEFT JOIN schools s ON s.id = l.school_id
      WHERE cli.call_list_id = $1
      ORDER BY cli.sequence ASC`,
     [callListId]

@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { AuthCard } from "@/app/components/auth-card";
 import { readJson } from "@/app/components/http";
 import { useAuth } from "@/app/components/use-auth";
-import type { CallList, CallListItem } from "@/lib/types";
+import type { CallList, CallListItem, School } from "@/lib/types";
 
 export default function MyCallListPage() {
   const auth = useAuth();
@@ -15,6 +15,16 @@ export default function MyCallListPage() {
   const [error, setError] = useState<string | null>(null);
   const [nameFilter, setNameFilter] = useState("");
   const [phoneFilter, setPhoneFilter] = useState("");
+  const [schoolFilter, setSchoolFilter] = useState("");
+  const [schools, setSchools] = useState<School[]>([]);
+
+  const loadSchools = async () => {
+    const response = await fetch("/api/schools");
+    if (response.ok) {
+      const data = await readJson<{ data?: School[] }>(response);
+      setSchools(data?.data ?? []);
+    }
+  };
 
   const loadMyCallList = async () => {
     if (!currentUser) return;
@@ -69,6 +79,7 @@ export default function MyCallListPage() {
   useEffect(() => {
     if (currentUser) {
       loadMyCallList();
+      loadSchools();
     }
   }, [currentUser]);
 
@@ -126,23 +137,35 @@ export default function MyCallListPage() {
 
           <div className="card">
             {/* Filters */}
-            <div className="actions" style={{ marginBottom: 16 }}>
+            <div className="actions" style={{ marginBottom: 16, flexWrap: "wrap" }}>
               <input
                 placeholder="Filter by name..."
                 value={nameFilter}
                 onChange={(e) => setNameFilter(e.target.value)}
-                style={{ flex: 1 }}
+                style={{ flex: 1, minWidth: 120 }}
               />
               <input
                 placeholder="Filter by phone..."
                 value={phoneFilter}
                 onChange={(e) => setPhoneFilter(e.target.value)}
-                style={{ flex: 1 }}
+                style={{ flex: 1, minWidth: 120 }}
               />
-              {(nameFilter || phoneFilter) && (
+              <select
+                value={schoolFilter}
+                onChange={(e) => setSchoolFilter(e.target.value)}
+                style={{ flex: 1, minWidth: 120 }}
+              >
+                <option value="">All schools</option>
+                {schools.map((school) => (
+                  <option key={school.id} value={school.name}>
+                    {school.name}
+                  </option>
+                ))}
+              </select>
+              {(nameFilter || phoneFilter || schoolFilter) && (
                 <button
                   className="chip light"
-                  onClick={() => { setNameFilter(""); setPhoneFilter(""); }}
+                  onClick={() => { setNameFilter(""); setPhoneFilter(""); setSchoolFilter(""); }}
                 >
                   Clear
                 </button>
@@ -158,7 +181,10 @@ export default function MyCallListPage() {
                     const matchesPhone = phoneFilter
                       ? (item.leadPhone ?? "").replace(/\s/g, "").includes(phoneFilter.replace(/\s/g, ""))
                       : true;
-                    return matchesName && matchesPhone;
+                    const matchesSchool = schoolFilter
+                      ? (item.leadSchoolName ?? "").toLowerCase().includes(schoolFilter.toLowerCase())
+                      : true;
+                    return matchesName && matchesPhone && matchesSchool;
                   })
                   .map((item, index) => (
                   <div
@@ -186,6 +212,11 @@ export default function MyCallListPage() {
                         </div>
                         <div className="mobile-lead-sub">
                           {item.leadPhone ?? "No phone"}
+                          {item.leadSchoolName && (
+                            <span style={{ marginLeft: 8, color: "var(--muted)" }}>
+                              | {item.leadSchoolName}
+                            </span>
+                          )}
                         </div>
                       </div>
                       <div className="actions">

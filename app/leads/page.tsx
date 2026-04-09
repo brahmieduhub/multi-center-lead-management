@@ -72,6 +72,7 @@ export default function LeadsPage() {
   const [staffCallFilter, setStaffCallFilter] = useState<"all" | "connected" | "not_connected" | "closed" | "with_followup">("all");
   const [staffInterestFilter, setStaffInterestFilter] = useState<"all" | "positive" | "warm">("all");
   const [staffSearch, setStaffSearch] = useState("");
+  const [staffSchoolFilter, setStaffSchoolFilter] = useState<number | "all">("all");
   const [adminSearch, setAdminSearch] = useState("");
   const [userStats, setUserStats] = useState<UserLeadStats[]>([]);
   const [callLists, setCallLists] = useState<CallList[]>([]);
@@ -79,6 +80,7 @@ export default function LeadsPage() {
   const [newCallListName, setNewCallListName] = useState("");
   const [selectedCallListId, setSelectedCallListId] = useState<number | null>(null);
   const [replaceCallList, setReplaceCallList] = useState(false);
+  const [staffSchools, setStaffSchools] = useState<School[]>([]);
 
   const loadLeads = async () => {
     if (!currentUser) {
@@ -103,6 +105,7 @@ export default function LeadsPage() {
         if (staffStatusFilter !== "all") params.set("status", staffStatusFilter);
         if (staffCallFilter !== "all") params.set("callFilter", staffCallFilter);
         if (staffInterestFilter !== "all") params.set("interestFilter", staffInterestFilter);
+        if (staffSchoolFilter !== "all") params.set("schoolId", String(staffSchoolFilter));
         if (staffSearch.trim()) params.set("search", staffSearch.trim());
       }
       params.set("page", String(page));
@@ -156,11 +159,19 @@ export default function LeadsPage() {
       return;
     }
     const response = await fetch("/api/schools");
-    if (!response.ok) {
-      return;
+    if (response.ok) {
+      const data = await readJson<{ data?: School[] }>(response);
+      setSchools(data?.data ?? []);
     }
-    const payload = await readJson<{ data?: School[] }>(response);
-    setSchools(payload?.data ?? []);
+  };
+
+  const loadStaffSchools = async () => {
+    if (!currentUser) return;
+    const response = await fetch(`/api/schools?assignedTo=${currentUser.id}`);
+    if (response.ok) {
+      const data = await readJson<{ data?: School[] }>(response);
+      setStaffSchools(data?.data ?? []);
+    }
   };
 
   const loadCallLists = async () => {
@@ -241,14 +252,15 @@ export default function LeadsPage() {
     loadSchools();
     loadUserStats();
     loadCallLists();
-  }, [currentUser, page, staffStatusFilter, staffCallFilter, staffInterestFilter, staffSearch]);
+    loadStaffSchools();
+  }, [currentUser, page, staffStatusFilter, staffCallFilter, staffInterestFilter, staffSchoolFilter, staffSearch]);
 
   // Reset page to 1 when staff mobile filters change
   useEffect(() => {
     if (isStaffMobile) {
       setPage(1);
     }
-  }, [staffStatusFilter, staffCallFilter, staffInterestFilter, staffSearch, isStaffMobile]);
+  }, [staffStatusFilter, staffCallFilter, staffInterestFilter, staffSchoolFilter, staffSearch, isStaffMobile]);
 
   // Reset page to 1 when admin search changes
   useEffect(() => {
@@ -1390,6 +1402,24 @@ export default function LeadsPage() {
                   >
                     Warm
                   </button>
+                </div>
+                <div className="divider" />
+                <div className="chip-row">
+                  <select
+                    value={staffSchoolFilter}
+                    onChange={(e) => {
+                      setStaffSchoolFilter(e.target.value === "all" ? "all" : Number(e.target.value));
+                      setPage(1);
+                    }}
+                    style={{ flex: 1, minWidth: 150 }}
+                  >
+                    <option value="all">All schools</option>
+                    {staffSchools.map((school) => (
+                      <option key={school.id} value={school.id}>
+                        {school.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div className="divider" />
                 <div className="grid" style={{ gap: 12 }}>

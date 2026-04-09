@@ -279,6 +279,7 @@ export type CallListItem = {
   leadId: number;
   leadName?: string;
   leadPhone?: string;
+  leadSchoolName?: string;
   sequence: number;
   status: "pending" | "done";
   completedAt: string | null;
