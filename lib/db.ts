@@ -670,6 +670,32 @@ export const getOrCreateBranchByName = async (name: string): Promise<Branch> => 
   };
 };
 
+export const createBranch = async (name: string, code?: string): Promise<Branch> => {
+  if (!hasPostgres()) {
+    throw new Error("Cannot create branch without database");
+  }
+
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) throw new Error("Database not configured");
+
+  // Generate code from name if not provided
+  const branchCode = code || name.toLowerCase().replace(/[^a-z0-9]/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "");
+
+  const result = await pool.query(
+    `INSERT INTO branches (name, code) VALUES ($1, $2) RETURNING id, code, name, created_at`,
+    [name, branchCode]
+  );
+
+  const row = result.rows[0];
+  return {
+    id: row.id,
+    code: row.code,
+    name: row.name,
+    createdAt: row.created_at ? new Date(row.created_at).toISOString() : ""
+  };
+};
+
 export const getUserBranches = async (userId: number): Promise<Branch[]> => {
   if (!hasPostgres()) return [];
   
