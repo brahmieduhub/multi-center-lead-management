@@ -242,6 +242,13 @@ export const normalizeInteractionInput = (payload: unknown) => {
 
 const roleValues: UserRole[] = ["super_admin", "branch_admin", "staff"];
 
+// Support legacy "admin" role in input, convert to branch_admin
+const normalizeRole = (role?: string): UserRole | undefined => {
+  if (!role) return undefined;
+  if (role === "admin") return "branch_admin"; // Convert legacy admin to branch_admin
+  return role as UserRole;
+};
+
 export const normalizeUserInput = (
   payload: unknown,
   requirePassword = true
@@ -253,7 +260,8 @@ export const normalizeUserInput = (
   const data = payload as Record<string, unknown>;
   const name = toOptionalString(data.name);
   const email = toOptionalString(data.email);
-  const roleValue = toOptionalString(data.role) as UserRole | undefined;
+  const roleInput = toOptionalString(data.role);
+  const roleValue = normalizeRole(roleInput);
   const password = toOptionalString(data.password);
 
   if (!name) {
@@ -265,7 +273,7 @@ export const normalizeUserInput = (
   }
 
   if (roleValue && !roleValues.includes(roleValue)) {
-    return { error: "Invalid role" };
+    return { error: `Invalid role. Must be one of: ${roleValues.join(", ")}` };
   }
 
   if (requirePassword && !password) {
