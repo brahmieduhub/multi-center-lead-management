@@ -120,11 +120,26 @@ export default function LeadsPage() {
         data?: Lead[];
         total?: number;
         storage?: string;
+        error?: string;
       }>(response);
+      
+      if (payload?.error) {
+        throw new Error(payload.error);
+      }
+      
       setLeads(payload?.data ?? []);
       setTotal(payload?.total ?? 0);
       setStorage(payload?.storage ?? "unknown");
+      
+      // Debug logging
+      console.log("API Response:", { 
+        hasData: !!payload?.data, 
+        total: payload?.total, 
+        storage: payload?.storage,
+        leadsCount: payload?.data?.length 
+      });
     } catch (err) {
+      console.error("Load leads error:", err);
       setError(err instanceof Error ? err.message : "Unknown error");
     } finally {
       setLoading(false);
@@ -537,7 +552,10 @@ export default function LeadsPage() {
       <div className="actions spread">
         <div>
           <h1 className="page-title">Leads</h1>
-          <p className="page-subtitle">Storage: {storage}</p>
+          <p className="page-subtitle">
+            Storage: {storage}
+            {storage === "unknown" && " (Check browser console for details)"}
+          </p>
         </div>
         <div className="actions">
           <Link className="chip" href="/leads">
