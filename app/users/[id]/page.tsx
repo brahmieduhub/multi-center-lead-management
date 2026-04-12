@@ -39,8 +39,8 @@ export default function UserEditPage() {
     try {
       const response = await fetch('/api/branches');
       if (response.ok) {
-        const payload = await readJson<{ data?: Branch[] }>(response);
-        setBranches(payload?.data ?? []);
+        const payload = await readJson<{ branches?: Branch[] }>(response);
+        setBranches(payload?.branches ?? []);
       }
     } catch (err) {
       console.error('Failed to load branches:', err);
