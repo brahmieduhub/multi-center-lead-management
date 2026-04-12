@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createLead, createSchool, createUser } from "@/lib/db";
+import { createLead, createSchool, createUser, getOrCreateBranchByName, setUserBranches, hasPostgres } from "@/lib/db";
 import { createPasswordHash } from "@/lib/auth";
 
 const sampleSchools = [
@@ -40,6 +40,17 @@ export const POST = async () => {
     );
   }
 
+  // Check if database is configured
+  if (!hasPostgres()) {
+    return NextResponse.json(
+      {
+        error: "Database not configured",
+        message: "Seeding requires a database connection. Please set DATABASE_URL or leadmulticenter_POSTGRES_URL in your .env.local file"
+      },
+      { status: 500 }
+    );
+  }
+
   try {
     const results = {
       branches: 0,
@@ -49,7 +60,9 @@ export const POST = async () => {
     };
 
     // Get or create default branch (Suncity)
-    let defaultBranchId = 1; // Assume Suncity has ID 1
+    const branch = await getOrCreateBranchByName("Suncity");
+    const defaultBranchId = branch.id;
+    results.branches = 1;
     
     // Create schools with branch
     const schoolMap: Record<string, number> = {};
@@ -66,6 +79,7 @@ export const POST = async () => {
       passwordHash: await createPasswordHash("admin123"),
       role: "super_admin"
     });
+    await setUserBranches(adminUser.id, [defaultBranchId]);
     results.users++;
 
     // Create staff users
@@ -75,6 +89,7 @@ export const POST = async () => {
       passwordHash: await createPasswordHash("password123"),
       role: "staff"
     });
+    await setUserBranches(staff1.id, [defaultBranchId]);
     results.users++;
 
     const staff2 = await createUser({
@@ -83,6 +98,7 @@ export const POST = async () => {
       passwordHash: await createPasswordHash("password123"),
       role: "staff"
     });
+    await setUserBranches(staff2.id, [defaultBranchId]);
     results.users++;
 
     const staffUsers = [staff1.id, staff2.id];
