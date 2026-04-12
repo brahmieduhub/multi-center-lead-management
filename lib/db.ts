@@ -100,12 +100,17 @@ const getMemoryStore = (): MemoryStore => {
 };
 
 const getDatabaseUrl = () => {
-  // Check for standard DATABASE_URL first
+  // Check for project-specific Supabase URL first (pooled connection)
+  if (process.env.leadmulticenter_POSTGRES_URL) {
+    return process.env.leadmulticenter_POSTGRES_URL;
+  }
+  
+  // Fallback to standard DATABASE_URL
   if (process.env.DATABASE_URL) {
     return process.env.DATABASE_URL;
   }
   
-  // Check for Supabase/Vercel Postgres pooling URL
+  // Fallback: Check for any Supabase/Vercel Postgres pooling URL
   const prefix = Object.keys(process.env).find(key => key.endsWith('_POSTGRES_URL'));
   if (prefix) {
     return process.env[prefix];
