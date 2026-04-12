@@ -100,22 +100,32 @@ const getMemoryStore = (): MemoryStore => {
 };
 
 const getDatabaseUrl = () => {
+  // Debug: Log all environment variables that might be database URLs
+  const dbEnvVars = Object.keys(process.env).filter(key => 
+    key.includes('DATABASE') || key.includes('POSTGRES')
+  );
+  console.log('[getDatabaseUrl] Available DB env vars:', dbEnvVars);
+  
   // Check for project-specific Supabase URL first (pooled connection)
   if (process.env.leadmulticenter_POSTGRES_URL) {
+    console.log('[getDatabaseUrl] Using leadmulticenter_POSTGRES_URL');
     return process.env.leadmulticenter_POSTGRES_URL;
   }
   
   // Fallback to standard DATABASE_URL
   if (process.env.DATABASE_URL) {
+    console.log('[getDatabaseUrl] Using DATABASE_URL');
     return process.env.DATABASE_URL;
   }
   
   // Fallback: Check for any Supabase/Vercel Postgres pooling URL
   const prefix = Object.keys(process.env).find(key => key.endsWith('_POSTGRES_URL'));
   if (prefix) {
+    console.log('[getDatabaseUrl] Using dynamic prefix:', prefix);
     return process.env[prefix];
   }
   
+  console.log('[getDatabaseUrl] No database URL found');
   return null;
 };
 
