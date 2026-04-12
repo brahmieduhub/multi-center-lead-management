@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createUser } from "@/lib/db";
+import { createPasswordHash } from "@/lib/auth";
 
 // ⚠️ TEMPORARY SETUP ENDPOINT - DELETE AFTER FIRST USE!
 // This creates the initial admin user automatically
@@ -9,9 +10,10 @@ export const dynamic = 'force-dynamic';
 export async function GET() {
   try {
     // Create the first admin user
+    const passwordHash = createPasswordHash("admin123");
     const user = await createUser({
       email: "admin@brahmieduhub.in",
-      password: "admin123",
+      passwordHash,
       name: "Admin User",
       role: "super_admin"
     });
