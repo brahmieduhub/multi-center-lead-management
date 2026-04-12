@@ -34,6 +34,7 @@ export default function LeadsPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [storage, setStorage] = useState<string>("unknown");
+  const [databaseInfo, setDatabaseInfo] = useState<any>(null);
   const [users, setUsers] = useState<User[]>([]);
   const [importError, setImportError] = useState<string | null>(null);
   const [importResult, setImportResult] = useState<string | null>(null);
@@ -130,12 +131,14 @@ export default function LeadsPage() {
       setLeads(payload?.data ?? []);
       setTotal(payload?.total ?? 0);
       setStorage(payload?.storage ?? "unknown");
+      setDatabaseInfo(payload?.databaseInfo ?? null);
       
       // Debug logging
       console.log("API Response:", { 
         hasData: !!payload?.data, 
         total: payload?.total, 
         storage: payload?.storage,
+        databaseInfo: payload?.databaseInfo,
         leadsCount: payload?.data?.length 
       });
     } catch (err) {
@@ -555,6 +558,16 @@ export default function LeadsPage() {
           <p className="page-subtitle">
             Storage: {storage}
             {storage === "unknown" && " (Check browser console for details)"}
+            {databaseInfo && (
+              <>
+                <br />
+                DB Source: {databaseInfo.source} 
+                {databaseInfo.present ? ` (✓ ${databaseInfo.length} chars)` : ' (✗ not found)'}
+                {databaseInfo.availableVars && databaseInfo.availableVars.length > 0 && (
+                  <> | Available: {databaseInfo.availableVars.join(', ')}</>
+                )}
+              </>
+            )}
           </p>
         </div>
         <div className="actions">

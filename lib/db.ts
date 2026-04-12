@@ -131,6 +131,43 @@ const getDatabaseUrl = () => {
 
 export const hasPostgres = () => Boolean(getDatabaseUrl());
 
+export const getDatabaseInfo = () => {
+  // Return debug info about database connection (without exposing credentials)
+  if (process.env.leadmulticenter_POSTGRES_URL) {
+    return {
+      source: 'leadmulticenter_POSTGRES_URL',
+      present: true,
+      length: process.env.leadmulticenter_POSTGRES_URL.length
+    };
+  }
+  
+  if (process.env.DATABASE_URL) {
+    return {
+      source: 'DATABASE_URL',
+      present: true,
+      length: process.env.DATABASE_URL.length
+    };
+  }
+  
+  const prefix = Object.keys(process.env).find(key => key.endsWith('_POSTGRES_URL'));
+  if (prefix && process.env[prefix]) {
+    return {
+      source: prefix,
+      present: true,
+      length: process.env[prefix]!.length
+    };
+  }
+  
+  return {
+    source: 'none',
+    present: false,
+    length: 0,
+    availableVars: Object.keys(process.env).filter(key => 
+      key.includes('DATABASE') || key.includes('POSTGRES')
+    )
+  };
+};
+
 export const getPool = (() => {
   let pool: Pool | null = null;
   return () => {

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { countLeads, createLead, getStorageMode, listLeads } from "@/lib/db";
+import { countLeads, createLead, getStorageMode, listLeads, getDatabaseInfo } from "@/lib/db";
 import { normalizeLeadInput } from "@/lib/types";
 
 export const GET = async (request: Request) => {
@@ -60,7 +60,8 @@ export const GET = async (request: Request) => {
     total,
     page,
     pageSize,
-    storage: getStorageMode()
+    storage: getStorageMode(),
+    databaseInfo: getDatabaseInfo()
   });
 };
 
