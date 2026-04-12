@@ -224,12 +224,46 @@ const ensureTable = async () => {
   // Create user_sessions table with branch support
   await pool.query(`
     CREATE TABLE IF NOT EXISTS user_sessions (
-      id TEXT PRIMARY KEY,
+      token_hash TEXT PRIMARY KEY,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       current_branch_id INTEGER REFERENCES branches(id),
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       expires_at TIMESTAMPTZ NOT NULL
     );
+  `);
+
+  // Migration: Drop old id column if exists (for existing tables)
+  await pool.query(`
+    ALTER TABLE user_sessions DROP COLUMN IF EXISTS id;
+  `);
+
+  // Migration: Add token_hash if not exists (for tables that had id instead)
+  await pool.query(`
+    ALTER TABLE user_sessions 
+    ADD COLUMN IF NOT EXISTS token_hash TEXT;
+  `);
+
+  // If we just added token_hash, we need to handle the primary key change
+  // This is a best-effort migration - if token_hash is null, rows are invalid anyway
+  await pool.query(`
+    UPDATE user_sessions SET token_hash = 'migrated_' || user_id || '_' || created_at 
+    WHERE token_hash IS NULL;
+  `);
+
+  // Try to make token_hash the primary key (may fail if constraint exists, which is fine)
+  await pool.query(`
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'user_sessions_pkey' AND conkey @> ARRAY[
+          (SELECT attnum FROM pg_attribute WHERE attrelid = 'user_sessions'::regclass AND attname = 'token_hash')
+        ]
+      ) THEN
+        ALTER TABLE user_sessions ADD PRIMARY KEY (token_hash);
+      END IF;
+    EXCEPTION WHEN others THEN
+      NULL;
+    END $$;
   `);
 
   await pool.query(`
