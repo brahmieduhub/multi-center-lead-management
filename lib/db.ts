@@ -191,11 +191,34 @@ const ensureTable = async () => {
   if (!pool) {
     return;
   }
+  
+  // Create branches table first
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS branches (
+      id SERIAL PRIMARY KEY,
+      name TEXT NOT NULL UNIQUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+  
+  // Create default branch if none exists
+  await pool.query(`
+    INSERT INTO branches (name)
+    SELECT 'Main Branch'
+    WHERE NOT EXISTS (SELECT 1 FROM branches WHERE name = 'Main Branch');
+  `);
+  
   await pool.query(`
     CREATE TABLE IF NOT EXISTS schools (
       id SERIAL PRIMARY KEY,
       name TEXT NOT NULL UNIQUE
     );
+  `);
+  
+  // Add branch_id to schools if it doesn't exist
+  await pool.query(`
+    ALTER TABLE schools
+    ADD COLUMN IF NOT EXISTS branch_id INTEGER REFERENCES branches(id);
   `);
 
   await pool.query(`
@@ -206,6 +229,27 @@ const ensureTable = async () => {
       password_hash TEXT NOT NULL,
       role TEXT NOT NULL DEFAULT 'staff',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+  
+  // Create user_branches junction table
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS user_branches (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      branch_id INTEGER NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (user_id, branch_id)
+    );
+  `);
+  
+  // Create user_sessions table with branch support
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS user_sessions (
+      id TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      current_branch_id INTEGER REFERENCES branches(id),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      expires_at TIMESTAMPTZ NOT NULL
     );
   `);
 
@@ -234,6 +278,12 @@ const ensureTable = async () => {
   await pool.query(`
     ALTER TABLE leads
     ADD COLUMN IF NOT EXISTS assigned_user_id INTEGER REFERENCES users(id);
+  `);
+  
+  // Add branch_id to leads
+  await pool.query(`
+    ALTER TABLE leads
+    ADD COLUMN IF NOT EXISTS branch_id INTEGER REFERENCES branches(id);
   `);
   await pool.query(`
     ALTER TABLE leads
@@ -335,15 +385,11 @@ const ensureTable = async () => {
     ALTER TABLE lead_interactions
     ADD COLUMN IF NOT EXISTS not_interested_reason TEXT;
   `);
-
+  
+  // Add branch_id to lead_interactions
   await pool.query(`
-    CREATE TABLE IF NOT EXISTS user_sessions (
-      id SERIAL PRIMARY KEY,
-      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      token_hash TEXT NOT NULL UNIQUE,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      expires_at TIMESTAMPTZ NOT NULL
-    );
+    ALTER TABLE lead_interactions
+    ADD COLUMN IF NOT EXISTS branch_id INTEGER REFERENCES branches(id);
   `);
 
   await pool.query(`
@@ -379,6 +425,12 @@ const ensureTable = async () => {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
   `);
+  
+  // Add branch_id to call_lists
+  await pool.query(`
+    ALTER TABLE call_lists
+    ADD COLUMN IF NOT EXISTS branch_id INTEGER REFERENCES branches(id);
+  `);
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS deleted_leads (
@@ -401,6 +453,67 @@ const ensureTable = async () => {
       deleted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       deleted_by INTEGER REFERENCES users(id)
     );
+  `);
+  
+  // Add branch_id to deleted_leads
+  await pool.query(`
+    ALTER TABLE deleted_leads
+    ADD COLUMN IF NOT EXISTS branch_id INTEGER REFERENCES branches(id);
+  `);
+  
+  // Create indexes for better performance
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_leads_branch_id ON leads(branch_id);
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_schools_branch_id ON schools(branch_id);
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_call_lists_branch_id ON call_lists(branch_id);
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_lead_interactions_branch_id ON lead_interactions(branch_id);
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_user_branches_user_id ON user_branches(user_id);
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_user_branches_branch_id ON user_branches(branch_id);
+  `);
+  
+  // Assign default branch to existing data that doesn't have a branch
+  await pool.query(`
+    UPDATE leads
+    SET branch_id = (SELECT id FROM branches WHERE name = 'Main Branch' LIMIT 1)
+    WHERE branch_id IS NULL;
+  `);
+  await pool.query(`
+    UPDATE schools
+    SET branch_id = (SELECT id FROM branches WHERE name = 'Main Branch' LIMIT 1)
+    WHERE branch_id IS NULL;
+  `);
+  await pool.query(`
+    UPDATE call_lists
+    SET branch_id = (SELECT id FROM branches WHERE name = 'Main Branch' LIMIT 1)
+    WHERE branch_id IS NULL;
+  `);
+  await pool.query(`
+    UPDATE lead_interactions
+    SET branch_id = (SELECT id FROM branches WHERE name = 'Main Branch' LIMIT 1)
+    WHERE branch_id IS NULL;
+  `);
+  
+  // Assign all existing users to the default branch if they don't have any branches
+  await pool.query(`
+    INSERT INTO user_branches (user_id, branch_id)
+    SELECT u.id, b.id
+    FROM users u
+    CROSS JOIN branches b
+    WHERE b.name = 'Main Branch'
+    AND NOT EXISTS (
+      SELECT 1 FROM user_branches ub WHERE ub.user_id = u.id
+    )
+    ON CONFLICT DO NOTHING;
   `);
 };
 
@@ -564,8 +677,26 @@ export const getUserBranches = async (userId: number): Promise<Branch[]> => {
   }));
 };
 
+export const setUserBranches = async (userId: number, branchIds: number[]): Promise<void> => {
+  if (!hasPostgres()) return;
+
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) return;
+
+  await pool.query(`DELETE FROM user_branches WHERE user_id = $1`, [userId]);
+
+  if (branchIds.length > 0) {
+    const values = branchIds.map((_, i) => `($1, $${i + 2})`).join(", ");
+    await pool.query(
+      `INSERT INTO user_branches (user_id, branch_id) VALUES ${values} ON CONFLICT DO NOTHING`,
+      [userId, ...branchIds]
+    );
+  }
+};
+
 export const userHasAccessToBranch = async (
-  userId: number, 
+  userId: number,
   branchId: number
 ): Promise<boolean> => {
   if (!hasPostgres()) return true;
