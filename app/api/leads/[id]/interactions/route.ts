@@ -28,7 +28,8 @@ export const GET = async (_request: Request, { params }: Params) => {
     return NextResponse.json({ error: "Lead not found" }, { status: 404 });
   }
 
-  if (user.role !== "admin" && lead.assignedUserId !== user.id) {
+  const isAdmin = user.role === "super_admin" || user.role === "branch_admin";
+  if (!isAdmin && lead.assignedUserId !== user.id) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -52,7 +53,8 @@ export const POST = async (request: Request, { params }: Params) => {
     return NextResponse.json({ error: "Lead not found" }, { status: 404 });
   }
 
-  if (user.role !== "admin" && lead.assignedUserId !== user.id) {
+  const isAdmin = user.role === "super_admin" || user.role === "branch_admin";
+  if (!isAdmin && lead.assignedUserId !== user.id) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

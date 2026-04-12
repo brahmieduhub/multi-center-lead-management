@@ -4,7 +4,8 @@ import { getUserLeadStats } from "@/lib/db";
 
 export const GET = async () => {
   const user = await getCurrentUser();
-  if (!user || user.role !== "admin") {
+  const isAdmin = user?.role === "super_admin" || user?.role === "branch_admin";
+  if (!user || !isAdmin) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

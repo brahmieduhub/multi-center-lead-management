@@ -8,7 +8,8 @@ export const GET = async () => {
     return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   }
 
-  if (user.role !== "admin") {
+  const isAdmin = user.role === "super_admin" || user.role === "branch_admin";
+  if (!isAdmin) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

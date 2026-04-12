@@ -28,7 +28,8 @@ export const GET = async (request: Request, { params }: Params) => {
   }
 
   // Staff can only access their own lists
-  if (user.role !== "admin" && callList.userId !== user.id) {
+  const isAdmin = user.role === "super_admin" || user.role === "branch_admin";
+  if (!isAdmin && callList.userId !== user.id) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -54,7 +55,8 @@ export const PUT = async (request: Request, { params }: Params) => {
   }
 
   // Staff can only modify their own lists
-  if (user.role !== "admin" && callList.userId !== user.id) {
+  const isAdmin = user.role === "super_admin" || user.role === "branch_admin";
+  if (!isAdmin && callList.userId !== user.id) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -93,7 +95,8 @@ export const DELETE = async (request: Request, { params }: Params) => {
   }
 
   // Staff can only delete their own lists
-  if (user.role !== "admin" && callList.userId !== user.id) {
+  const isAdmin = user.role === "super_admin" || user.role === "branch_admin";
+  if (!isAdmin && callList.userId !== user.id) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

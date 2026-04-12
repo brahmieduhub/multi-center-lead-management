@@ -7,7 +7,8 @@ export const GET = async (req: Request) => {
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (user.role !== "admin") {
+  const isAdmin = user.role === "super_admin" || user.role === "branch_admin";
+  if (!isAdmin) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
