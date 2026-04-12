@@ -44,7 +44,7 @@ export const POST = async () => {
   if (!hasPostgres()) {
     return NextResponse.json(
       {
-        error: "Database not configured",
+        error: "Database not configured" + process.env.DATABASE_URL ,
         message: "Seeding requires a database connection. Please set DATABASE_URL or leadmulticenter_POSTGRES_URL in your .env.local file"
       },
       { status: 500 }

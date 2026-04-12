@@ -295,7 +295,7 @@ export default function UserEditPage() {
             </div>
             <div className="actions">
               <button className="primary" disabled={loading} type="submit">
-                {isNew ? "Create user" : "Save changes"}
+                {isNew ? "Create user" : "Update user"}
               </button>
               {!isNew && (
                 <button

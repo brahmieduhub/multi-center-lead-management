@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { createCallList, listCallLists } from "@/lib/db";
+import { createCallList, listCallLists, getUserBranches } from "@/lib/db";
 
 export const GET = async () => {
   const user = await getCurrentUser();
@@ -10,8 +10,23 @@ export const GET = async () => {
 
   const isAdmin = user.role === "super_admin" || user.role === "branch_admin";
 
-  // Admin sees all lists, staff sees only their own
-  const lists = await listCallLists(isAdmin ? undefined : user.id);
+  // Get all branches the user has access to
+  const userBranches = await getUserBranches(user.id);
+  const branchIds = userBranches.map(b => b.id);
+
+  // If user has no branch access, return empty
+  if (branchIds.length === 0) {
+    return NextResponse.json({ data: [] });
+  }
+
+  // If current branch is set and user has access to it, filter by it too
+  const currentBranchId = user.currentBranch?.id;
+  const effectiveBranchIds = currentBranchId && branchIds.includes(currentBranchId)
+    ? [currentBranchId] // Show only current branch if selected
+    : branchIds; // Otherwise show all accessible branches
+
+  // Admin sees all lists in their branches, staff sees only their own
+  const lists = await listCallLists(isAdmin ? undefined : user.id, effectiveBranchIds);
   return NextResponse.json({ data: lists });
 };
 

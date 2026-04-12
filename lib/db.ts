@@ -794,6 +794,7 @@ export const userHasAccessToBranch = async (
 
 type LeadFilters = {
   branchId?: number | null;
+  branchIds?: number[]; // For filtering by multiple accessible branches
   assignedUserId?: number | null;
   schoolId?: number;
   status?: LeadStatus;
@@ -1007,6 +1008,21 @@ export const listLeads = async (filters: LeadFilters = {}): Promise<Lead[]> => {
 
   const conditions: string[] = [];
   const values: Array<string | number> = [];
+
+  // Filter by multiple branch IDs (user's accessible branches)
+  if (filters.branchIds && filters.branchIds.length > 0) {
+    const branchPlaceholders = filters.branchIds.map((_, i) => `$${values.length + i + 1}`).join(', ');
+    values.push(...filters.branchIds);
+    conditions.push(`leads.branch_id IN (${branchPlaceholders})`);
+  } else if (filters.branchId !== undefined) {
+    // Single branch filter (legacy or current branch selection)
+    if (filters.branchId === null) {
+      conditions.push(`leads.branch_id IS NULL`);
+    } else {
+      values.push(filters.branchId);
+      conditions.push(`leads.branch_id = $${values.length}`);
+    }
+  }
 
   if (filters.assignedUserId !== undefined && filters.assignedUserId !== null) {
     values.push(filters.assignedUserId);
@@ -1270,10 +1286,21 @@ export const countLeads = async (filters: LeadFilters = {}): Promise<number> => 
   const conditions: string[] = [];
   const values: Array<string | number> = [];
 
-  if (filters.branchId !== undefined && filters.branchId !== null) {
-    values.push(filters.branchId);
-    conditions.push(`leads.branch_id = $${values.length}`);
+  // Filter by multiple branch IDs (user's accessible branches)
+  if (filters.branchIds && filters.branchIds.length > 0) {
+    const branchPlaceholders = filters.branchIds.map((_, i) => `$${values.length + i + 1}`).join(', ');
+    values.push(...filters.branchIds);
+    conditions.push(`leads.branch_id IN (${branchPlaceholders})`);
+  } else if (filters.branchId !== undefined) {
+    // Single branch filter (legacy or current branch selection)
+    if (filters.branchId === null) {
+      conditions.push(`leads.branch_id IS NULL`);
+    } else {
+      values.push(filters.branchId);
+      conditions.push(`leads.branch_id = $${values.length}`);
+    }
   }
+
   if (filters.assignedUserId !== undefined && filters.assignedUserId !== null) {
     values.push(filters.assignedUserId);
     conditions.push(`assigned_user_id = $${values.length}`);
@@ -2403,8 +2430,9 @@ export const updateUserEmail = async (
   };
 };
 
-export const listSchools = async (filters?: { branchId?: number; assignedUserId?: number }): Promise<School[]> => {
+export const listSchools = async (filters?: { branchId?: number; branchIds?: number[]; assignedUserId?: number }): Promise<School[]> => {
   const branchId = filters?.branchId;
+  const branchIds = filters?.branchIds;
   const assignedUserId = filters?.assignedUserId;
   
   if (!hasPostgres()) {
@@ -2430,12 +2458,18 @@ export const listSchools = async (filters?: { branchId?: number; assignedUserId?
   
   const conditions: string[] = [];
   const params: number[] = [];
-  
-  if (branchId !== undefined) {
+
+  // Filter by multiple branch IDs (user's accessible branches)
+  if (branchIds && branchIds.length > 0) {
+    const branchPlaceholders = branchIds.map((_, i) => `$${params.length + i + 1}`).join(', ');
+    params.push(...branchIds);
+    conditions.push(`s.branch_id IN (${branchPlaceholders})`);
+  } else if (branchId !== undefined) {
+    // Single branch filter (legacy)
     params.push(branchId);
     conditions.push(`s.branch_id = $${params.length}`);
   }
-  
+
   if (assignedUserId !== undefined) {
     params.push(assignedUserId);
     conditions.push(`l.assigned_user_id = $${params.length}`);
@@ -3232,12 +3266,16 @@ export const createCallList = async (input: CallListInput): Promise<CallList> =>
   return mapCallListRow(row.rows[0]);
 };
 
-export const listCallLists = async (userId?: number): Promise<CallList[]> => {
+export const listCallLists = async (userId?: number, branchIds?: number[]): Promise<CallList[]> => {
   if (!hasPostgres()) {
     const store = getMemoryStore();
-    const filtered = userId 
-      ? store.callLists.filter(l => l.userId === userId)
-      : store.callLists;
+    let filtered = store.callLists;
+    if (userId) {
+      filtered = filtered.filter(l => l.userId === userId);
+    }
+    if (branchIds && branchIds.length > 0) {
+      filtered = filtered.filter(l => branchIds.includes(l.branchId));
+    }
     return filtered.map(l => {
       const user = store.users.find(u => u.id === l.userId);
       const createdBy = store.users.find(u => u.id === l.createdById);
@@ -3256,8 +3294,24 @@ export const listCallLists = async (userId?: number): Promise<CallList[]> => {
   if (!pool) {
     return [];
   }
-  const query = userId
-    ? `SELECT cl.*, u.name AS user_name, cb.name AS created_by_name,
+
+  const conditions: string[] = [];
+  const params: number[] = [];
+
+  if (userId) {
+    params.push(userId);
+    conditions.push(`cl.user_id = $${params.length}`);
+  }
+
+  if (branchIds && branchIds.length > 0) {
+    const branchPlaceholders = branchIds.map((_, i) => `$${params.length + i + 1}`).join(', ');
+    params.push(...branchIds);
+    conditions.push(`cl.branch_id IN (${branchPlaceholders})`);
+  }
+
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
+  const query = `SELECT cl.*, u.name AS user_name, cb.name AS created_by_name,
          b.code AS branch_code, b.name AS branch_name,
          (SELECT COUNT(*) FROM call_list_items WHERE call_list_id = cl.id) AS item_count,
          (SELECT COUNT(*) FROM call_list_items WHERE call_list_id = cl.id AND status = 'done') AS completed_count
@@ -3265,18 +3319,10 @@ export const listCallLists = async (userId?: number): Promise<CallList[]> => {
        LEFT JOIN users u ON u.id = cl.user_id
        LEFT JOIN users cb ON cb.id = cl.created_by
        LEFT JOIN branches b ON b.id = cl.branch_id
-       WHERE cl.user_id = $1
-       ORDER BY cl.updated_at DESC`
-    : `SELECT cl.*, u.name AS user_name, cb.name AS created_by_name,
-         b.code AS branch_code, b.name AS branch_name,
-         (SELECT COUNT(*) FROM call_list_items WHERE call_list_id = cl.id) AS item_count,
-         (SELECT COUNT(*) FROM call_list_items WHERE call_list_id = cl.id AND status = 'done') AS completed_count
-       FROM call_lists cl
-       LEFT JOIN users u ON u.id = cl.user_id
-       LEFT JOIN users cb ON cb.id = cl.created_by
-       LEFT JOIN branches b ON b.id = cl.branch_id
+       ${whereClause}
        ORDER BY cl.updated_at DESC`;
-  const result = await pool.query(query, userId ? [userId] : []);
+
+  const result = await pool.query(query, params);
   return result.rows.map(mapCallListRow);
 };
 

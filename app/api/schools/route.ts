@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { createSchool, listSchools } from "@/lib/db";
+import { createSchool, listSchools, getUserBranches } from "@/lib/db";
 
 export const GET = async (request: Request) => {
   const user = await getCurrentUser();
@@ -12,12 +12,22 @@ export const GET = async (request: Request) => {
   const assignedTo = searchParams.get("assignedTo");
   const assignedUserId = assignedTo ? Number(assignedTo) : undefined;
 
-  // For super_admin with no current branch, show all branches
-  const branchId = user.role === "super_admin" && !user.currentBranch
-    ? undefined
-    : user.currentBranch?.id;
+  // Get all branches the user has access to
+  const userBranches = await getUserBranches(user.id);
+  const branchIds = userBranches.map(b => b.id);
 
-  const schools = await listSchools({ branchId, assignedUserId });
+  // If user has no branch access, return empty
+  if (branchIds.length === 0) {
+    return NextResponse.json({ data: [] });
+  }
+
+  // If current branch is set and user has access to it, filter by it too
+  const currentBranchId = user.currentBranch?.id;
+  const effectiveBranchIds = currentBranchId && branchIds.includes(currentBranchId)
+    ? [currentBranchId] // Show only current branch if selected
+    : branchIds; // Otherwise show all accessible branches
+
+  const schools = await listSchools({ branchIds: effectiveBranchIds, assignedUserId });
   return NextResponse.json({ data: schools });
 };
 

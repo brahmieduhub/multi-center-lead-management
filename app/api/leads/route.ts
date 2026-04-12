@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { countLeads, createLead, getStorageMode, listLeads, getDatabaseInfo } from "@/lib/db";
+import { countLeads, createLead, getStorageMode, listLeads, getDatabaseInfo, getUserBranches } from "@/lib/db";
 import { normalizeLeadInput } from "@/lib/types";
 
 export const GET = async (request: Request) => {
@@ -21,16 +21,33 @@ export const GET = async (request: Request) => {
   const pageSize = Math.min(Number(searchParams.get("pageSize") ?? "50"), 200);
   const offset = (page - 1) * pageSize;
 
-  // For super_admin with no current branch, show all branches
-  const branchId = user.role === "super_admin" && !user.currentBranch
-    ? undefined
-    : user.currentBranch?.id;
+  // Get all branches the user has access to
+  const userBranches = await getUserBranches(user.id);
+  const branchIds = userBranches.map(b => b.id);
+
+  // If user has no branch access, return empty
+  if (branchIds.length === 0) {
+    return NextResponse.json({
+      data: [],
+      total: 0,
+      page,
+      pageSize,
+      storage: getStorageMode(),
+      databaseInfo: getDatabaseInfo()
+    });
+  }
 
   const isAdmin = user.role === "super_admin" || user.role === "branch_admin";
 
+  // If current branch is set and user has access to it, filter by it too
+  const currentBranchId = user.currentBranch?.id;
+  const effectiveBranchIds = currentBranchId && branchIds.includes(currentBranchId)
+    ? [currentBranchId] // Show only current branch if selected
+    : branchIds; // Otherwise show all accessible branches
+
   const filters = isAdmin
     ? {
-        branchId,
+        branchIds: effectiveBranchIds,
         schoolId: Number.isFinite(schoolId) ? schoolId : undefined,
         status: status as any,
         followupDate,
@@ -38,7 +55,7 @@ export const GET = async (request: Request) => {
         offset
       }
     : {
-        branchId,
+        branchIds: effectiveBranchIds,
         assignedUserId: user.id,
         schoolId: Number.isFinite(schoolId) ? schoolId : undefined,
         status: status as any,

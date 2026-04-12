@@ -35,17 +35,17 @@ export default function AppHeader({ currentUser, onLogout }: AppHeaderProps) {
   return (
     <header className="app-header">
       <div style={{ display: "flex", alignItems: "center", gap: "1rem" }}>
-        <Link href="/leads" style={{ textDecoration: "none", display: "flex", alignItems: "center", gap: "0.5rem" }}>
+        <Link href="/leads" style={{ textDecoration: "none", display: "flex", alignItems: "center", gap: "0.5rem", color: "#fff" }}>
           <img
             src="/images/logo.png"
             alt="Brahmi EduHUB"
             style={{ height: "32px", width: "32px" }}
           />
           <div>
-            <div style={{ fontWeight: "bold", fontSize: "1.125rem", color: "#1f2937" }}>
+            <div style={{ fontWeight: "bold", fontSize: "1.125rem", color: "#fff" }}>
               BRAHMI EduHUB
             </div>
-            <div style={{ fontSize: "0.75rem", color: "#6b7280" }}>
+            <div style={{ fontSize: "0.75rem", color: "#9ca3af" }}>
               Lead Management
             </div>
           </div>
@@ -72,13 +72,13 @@ export default function AppHeader({ currentUser, onLogout }: AppHeaderProps) {
           alignItems: "center", 
           gap: "0.75rem",
           paddingLeft: "1rem",
-          borderLeft: "1px solid #e5e7eb"
+          borderLeft: "1px solid #4b5563"
         }}>
           <div style={{ textAlign: "right" }}>
-            <div style={{ fontSize: "0.875rem", fontWeight: "500", color: "#1f2937" }}>
+            <div style={{ fontSize: "0.875rem", fontWeight: "500", color: "#e5e7eb" }}>
               {currentUser.name}
             </div>
-            <div style={{ fontSize: "0.75rem", color: "#6b7280" }}>
+            <div style={{ fontSize: "0.75rem", color: "#9ca3af" }}>
               {currentUser.role === "super_admin" ? "Super Admin" : 
                currentUser.role === "branch_admin" ? "Branch Admin" : "Staff"}
             </div>

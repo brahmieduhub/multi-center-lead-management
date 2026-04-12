@@ -19,6 +19,13 @@ export default function BranchSelector() {
     fetchBranches();
   }, []);
 
+  // Auto-select first branch if none is selected
+  useEffect(() => {
+    if (data && !data.currentBranch && data.branches.length > 0 && !switching) {
+      handleBranchChange(data.branches[0].id.toString());
+    }
+  }, [data, switching]);
+
   const fetchBranches = async () => {
     try {
       const res = await fetch("/api/branches");
@@ -45,6 +52,9 @@ export default function BranchSelector() {
       });
 
       if (res.ok) {
+        // Re-fetch to get updated currentBranch
+        await fetchBranches();
+        // Also refresh page data
         router.refresh();
       } else {
         const error = await res.json();
@@ -66,8 +76,7 @@ export default function BranchSelector() {
     return null;
   }
 
-  const currentValue = data.currentBranch?.id.toString() || "all";
-  const showAllBranches = data.branches.length > 1;
+  const currentValue = data.currentBranch?.id.toString() || (data.branches[0]?.id.toString() ?? "");
 
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -81,9 +90,7 @@ export default function BranchSelector() {
         disabled={switching}
         style={{ width: "auto", padding: "6px 10px", fontSize: 13, borderRadius: 8 }}
       >
-        {showAllBranches && (
-          <option value="all">All Branches</option>
-        )}
+        <option value="" disabled>Select branch...</option>
         {data.branches.map((branch) => (
           <option key={branch.id} value={branch.id}>
             {branch.name}
