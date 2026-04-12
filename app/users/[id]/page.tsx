@@ -6,13 +6,14 @@ import { useEffect, useState } from "react";
 import { AuthCard } from "@/app/components/auth-card";
 import { readJson } from "@/app/components/http";
 import { useAuth } from "@/app/components/use-auth";
-import type { User, UserRole } from "@/lib/types";
+import type { User, UserRole, Branch } from "@/lib/types";
 
 type UserForm = {
   name: string;
   email: string;
   role: UserRole;
   password?: string;
+  branchIds?: number[];
 };
 
 export default function UserEditPage() {
@@ -27,10 +28,38 @@ export default function UserEditPage() {
     name: "",
     email: "",
     role: "staff",
-    password: ""
+    password: "",
+    branchIds: []
   });
+  const [branches, setBranches] = useState<Branch[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  const loadBranches = async () => {
+    try {
+      const response = await fetch('/api/branches');
+      if (response.ok) {
+        const payload = await readJson<{ data?: Branch[] }>(response);
+        setBranches(payload?.data ?? []);
+      }
+    } catch (err) {
+      console.error('Failed to load branches:', err);
+    }
+  };
+
+  const loadUserBranches = async () => {
+    if (isNew) return;
+    try {
+      const response = await fetch(`/api/users/${userId}/branches`);
+      if (response.ok) {
+        const payload = await readJson<{ data?: Branch[] }>(response);
+        const branchIds = (payload?.data ?? []).map(b => b.id);
+        setForm(prev => ({ ...prev, branchIds }));
+      }
+    } catch (err) {
+      console.error('Failed to load user branches:', err);
+    }
+  };
 
   const loadUser = async () => {
     const isAdmin = currentUser?.role === "super_admin" || currentUser?.role === "branch_admin";
@@ -48,14 +77,17 @@ export default function UserEditPage() {
       name: payload?.data?.name ?? "",
       email: payload?.data?.email ?? "",
       role: payload?.data?.role ?? "staff",
-      password: ""
+      password: "",
+      branchIds: []
     });
+    await loadUserBranches();
   };
 
   useEffect(() => {
     if (!currentUser) {
       return;
     }
+    loadBranches();
     loadUser();
   }, [currentUser, userId]);
 
@@ -64,6 +96,7 @@ export default function UserEditPage() {
     setLoading(true);
     setError(null);
     try {
+      // 1. Create/update the user
       const endpoint = isNew ? "/api/users" : `/api/users/${userId}`;
       const method = isNew ? "POST" : "PUT";
       const payload = {
@@ -77,10 +110,24 @@ export default function UserEditPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload)
       });
-      const responsePayload = await readJson<{ error?: string }>(response);
+      const responsePayload = await readJson<{ error?: string; data?: User }>(response);
       if (!response.ok) {
         throw new Error(responsePayload?.error ?? "Failed to save user");
       }
+      
+      // 2. Update branch assignments
+      const targetUserId = isNew ? responsePayload?.data?.id : userId;
+      if (targetUserId && form.branchIds && form.branchIds.length > 0) {
+        const branchResponse = await fetch(`/api/users/${targetUserId}/branches`, {
+          method: 'POST',
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ branchIds: form.branchIds })
+        });
+        if (!branchResponse.ok) {
+          console.error('Failed to update branch assignments');
+        }
+      }
+      
       router.push("/users");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unknown error");
@@ -165,8 +212,9 @@ export default function UserEditPage() {
                     }))
                   }
                 >
-                  <option value="staff">Counselor</option>
-                  <option value="admin">Admin</option>
+                  <option value="staff">Staff / Counselor</option>
+                  <option value="branch_admin">Branch Admin</option>
+                  <option value="super_admin">Super Admin</option>
                 </select>
               </div>
               <div>
@@ -183,6 +231,56 @@ export default function UserEditPage() {
                   placeholder={isNew ? "Set a password" : "Leave blank to keep"}
                 />
               </div>
+            </div>
+            
+            <div>
+              <label>Branch Access</label>
+              <div style={{ 
+                border: '1px solid #ddd', 
+                borderRadius: '4px', 
+                padding: '12px',
+                background: '#f9f9f9'
+              }}>
+                {branches.length === 0 ? (
+                  <p className="muted" style={{ margin: 0 }}>
+                    No branches available. Run the branch migration first.
+                  </p>
+                ) : (
+                  <div style={{ display: 'grid', gap: '8px' }}>
+                    {branches.map(branch => (
+                      <label key={branch.id} style={{ 
+                        display: 'flex', 
+                        alignItems: 'center', 
+                        gap: '8px',
+                        cursor: 'pointer'
+                      }}>
+                        <input
+                          type="checkbox"
+                          checked={(form.branchIds ?? []).includes(branch.id)}
+                          onChange={(e) => {
+                            const branchIds = form.branchIds ?? [];
+                            if (e.target.checked) {
+                              setForm(prev => ({ 
+                                ...prev, 
+                                branchIds: [...branchIds, branch.id] 
+                              }));
+                            } else {
+                              setForm(prev => ({ 
+                                ...prev, 
+                                branchIds: branchIds.filter(id => id !== branch.id) 
+                              }));
+                            }
+                          }}
+                        />
+                        <span>{branch.name}</span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <p className="muted" style={{ marginTop: '8px', marginBottom: 0 }}>
+                Select which branches this user can access. Users must be assigned to at least one branch.
+              </p>
             </div>
             <div className="actions">
               <button className="primary" disabled={loading} type="submit">
