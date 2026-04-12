@@ -1,10 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { AuthCard } from "@/app/components/auth-card";
 import { readJson } from "@/app/components/http";
-import { useAuth } from "@/app/components/use-auth";
+import { useAuth } from "@/app/components/auth-context";
 import type { LeadStatus, School, User } from "@/lib/types";
 
 type AssignmentResult = {
@@ -133,24 +132,7 @@ export default function AssignmentsPage() {
       <div className="actions spread">
         <div>
           <h1 className="page-title">Lead Assignment</h1>
-          <p className="page-subtitle">Bulk assign by filters</p>
-        </div>
-        <div className="actions">
-          <Link className="chip" href="/leads">
-            Leads
-          </Link>
-          <Link className="chip" href="/reports/eod">
-            EOD Report
-          </Link>
-          <Link className="chip" href="/reports/delayed-followups">
-            Delayed Follow-ups
-          </Link>
-          <Link className="chip" href="/admin/sql">
-            SQL Console
-          </Link>
-          <Link className="chip" href="/users">
-            Users
-          </Link>
+          <p className="page-subtitle">Bulk assign leads to counselors</p>
         </div>
       </div>
 
@@ -366,9 +348,6 @@ export default function AssignmentsPage() {
                 }}
               >
                 Reset
-              </button>
-              <button className="secondary" type="button" onClick={auth.handleLogout}>
-                Logout
               </button>
             </div>
             {error && <p className="muted">{error}</p>}

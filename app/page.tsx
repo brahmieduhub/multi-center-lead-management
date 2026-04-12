@@ -1,45 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
 
 export default function HomePage() {
-  const [dbEnvInfo, setDbEnvInfo] = useState<any>(null);
-
-  useEffect(() => {
-    fetch('/api/debug/db-env')
-      .then(r => r.json())
-      .then(data => {
-        console.log('DB Environment Info:', data);
-        setDbEnvInfo(data);
-      })
-      .catch(err => console.error('Failed to fetch DB env info:', err));
-  }, []);
-
   return (
     <div className="portal-page">
-      {dbEnvInfo && (
-        <div style={{ 
-          position: 'fixed', 
-          top: 10, 
-          right: 10, 
-          background: '#000', 
-          color: '#0f0', 
-          padding: '10px', 
-          fontSize: '11px',
-          maxWidth: '400px',
-          maxHeight: '80vh',
-          overflow: 'auto',
-          zIndex: 9999,
-          fontFamily: 'monospace',
-          border: '2px solid #0f0'
-        }}>
-          <strong>🔍 DB ENV DEBUG</strong>
-          <pre style={{ margin: '5px 0', fontSize: '10px' }}>
-            {JSON.stringify(dbEnvInfo, null, 2)}
-          </pre>
-        </div>
-      )}
       <header className="portal-topbar">
         <div className="portal-logo">
           <img

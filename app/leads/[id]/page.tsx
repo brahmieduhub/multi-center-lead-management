@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AuthCard } from "@/app/components/auth-card";
 import { readJson } from "@/app/components/http";
-import { useAuth } from "@/app/components/use-auth";
+import { useAuth } from "@/app/components/auth-context";
 import { useIsMobile } from "@/app/components/use-mobile";
 import type {
   Interaction,

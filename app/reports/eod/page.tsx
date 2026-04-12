@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { AuthCard } from "@/app/components/auth-card";
 import { readJson } from "@/app/components/http";
-import { useAuth } from "@/app/components/use-auth";
+import { useAuth } from "@/app/components/auth-context";
 import type { School, User } from "@/lib/types";
 
 type ReportResponse = {

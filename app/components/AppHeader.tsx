@@ -22,9 +22,10 @@ export default function AppHeader({ currentUser, onLogout }: AppHeaderProps) {
   const navLinks = [
     { href: "/leads", label: "Leads", roles: ["super_admin", "branch_admin", "staff"] },
     { href: "/users", label: "Users", roles: ["super_admin", "branch_admin"] },
-    { href: "/assignments", label: "Assignments", roles: ["super_admin", "branch_admin"] },
+    { href: "/assignments", label: "Lead Assignments", roles: ["super_admin", "branch_admin"] },
     { href: "/call-lists", label: "Call Lists", roles: ["super_admin", "branch_admin", "staff"] },
-    { href: "/reports", label: "Reports", roles: ["super_admin", "branch_admin"] }
+    { href: "/reports", label: "Reports", roles: ["super_admin", "branch_admin"] },
+    { href: "/admin/sql", label: "SQL", roles: ["super_admin", "branch_admin"] }
   ];
 
   const accessibleLinks = navLinks.filter(link => 
@@ -32,16 +33,7 @@ export default function AppHeader({ currentUser, onLogout }: AppHeaderProps) {
   );
 
   return (
-    <header className="app-header" style={{
-      padding: "1rem 2rem",
-      backgroundColor: "#fff",
-      borderBottom: "1px solid #e5e7eb",
-      display: "flex",
-      justifyContent: "space-between",
-      alignItems: "center",
-      gap: "2rem",
-      flexWrap: "wrap"
-    }}>
+    <header className="app-header">
       <div style={{ display: "flex", alignItems: "center", gap: "1rem" }}>
         <Link href="/leads" style={{ textDecoration: "none", display: "flex", alignItems: "center", gap: "0.5rem" }}>
           <img

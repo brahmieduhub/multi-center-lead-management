@@ -39,8 +39,8 @@ export default function BranchSelector() {
       const res = await fetch("/api/branches/switch", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ 
-          branchId: branchId === "all" ? null : Number(branchId) 
+        body: JSON.stringify({
+          branchId: branchId === "all" ? null : Number(branchId)
         })
       });
 
@@ -59,11 +59,7 @@ export default function BranchSelector() {
   };
 
   if (loading || !data) {
-    return (
-      <div className="flex items-center gap-2">
-        <span className="text-sm text-gray-500">Loading branches...</span>
-      </div>
-    );
+    return <span className="muted" style={{ fontSize: 13 }}>Loading...</span>;
   }
 
   if (data.branches.length === 0) {
@@ -74,8 +70,8 @@ export default function BranchSelector() {
   const showAllBranches = data.branches.length > 1;
 
   return (
-    <div className="flex items-center gap-2">
-      <label htmlFor="branch-selector" className="text-sm font-medium text-gray-700">
+    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+      <label htmlFor="branch-selector" style={{ fontSize: 13, color: "#4b5563", marginBottom: 0 }}>
         Branch:
       </label>
       <select
@@ -83,7 +79,7 @@ export default function BranchSelector() {
         value={currentValue}
         onChange={(e) => handleBranchChange(e.target.value)}
         disabled={switching}
-        className="px-3 py-1.5 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+        style={{ width: "auto", padding: "6px 10px", fontSize: 13, borderRadius: 8 }}
       >
         {showAllBranches && (
           <option value="all">All Branches</option>
@@ -94,9 +90,7 @@ export default function BranchSelector() {
           </option>
         ))}
       </select>
-      {switching && (
-        <span className="text-xs text-gray-500">Switching...</span>
-      )}
+      {switching && <span className="muted" style={{ fontSize: 12 }}>Switching...</span>}
     </div>
   );
 }
