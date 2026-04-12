@@ -2708,8 +2708,10 @@ export const getSessionUser = async (
   }
   const result = await pool.query(
     `
-    SELECT u.*, s.current_branch_id,
-      b.id AS current_branch_id, b.code AS current_branch_code, b.name AS current_branch_name
+    SELECT u.*, 
+      b.id AS current_branch_id, 
+      b.code AS current_branch_code, 
+      b.name AS current_branch_name
     FROM user_sessions s
     JOIN users u ON u.id = s.user_id
     LEFT JOIN branches b ON b.id = s.current_branch_id
@@ -2726,8 +2728,13 @@ export const getSessionUser = async (
   const row = result.rows[0];
   const { passwordHash, ...user } = mapUserRow(row);
   
-  // Fetch accessible branches for this user
-  const accessibleBranches = await getUserBranches(user.id);
+  // Try to fetch accessible branches (may fail if branches table doesn't exist yet)
+  let accessibleBranches: Branch[] = [];
+  try {
+    accessibleBranches = await getUserBranches(user.id);
+  } catch (e) {
+    // Branches table might not exist yet, ignore error
+  }
   
   // Set current branch from session if available
   const currentBranch = row.current_branch_id ? {
