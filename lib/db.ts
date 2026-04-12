@@ -100,31 +100,18 @@ const getMemoryStore = (): MemoryStore => {
 };
 
 const getDatabaseUrl = () => {
-  // Debug: Log all environment variables that might be database URLs
-  const dbEnvVars = Object.keys(process.env).filter(key => 
-    key.includes('DATABASE') || key.includes('POSTGRES')
-  );
-  console.log('[getDatabaseUrl] Available DB env vars:', dbEnvVars);
-  
-  // Check for project-specific Supabase URL first (pooled connection)
-  if (process.env.leadmulticenter_POSTGRES_URL) {
-    console.log('[getDatabaseUrl] Using leadmulticenter_POSTGRES_URL');
-    return process.env.leadmulticenter_POSTGRES_URL;
+  // Check for POSTGRES_URL first (Supabase/Vercel standard)
+  if (process.env.POSTGRES_URL) {
+    console.log('[getDatabaseUrl] Using POSTGRES_URL');
+    return process.env.POSTGRES_URL;
   }
-  
+
   // Fallback to standard DATABASE_URL
   if (process.env.DATABASE_URL) {
     console.log('[getDatabaseUrl] Using DATABASE_URL');
     return process.env.DATABASE_URL;
   }
-  
-  // Fallback: Check for any Supabase/Vercel Postgres pooling URL
-  const prefix = Object.keys(process.env).find(key => key.endsWith('_POSTGRES_URL'));
-  if (prefix) {
-    console.log('[getDatabaseUrl] Using dynamic prefix:', prefix);
-    return process.env[prefix];
-  }
-  
+
   console.log('[getDatabaseUrl] No database URL found');
   return null;
 };
@@ -133,14 +120,14 @@ export const hasPostgres = () => Boolean(getDatabaseUrl());
 
 export const getDatabaseInfo = () => {
   // Return debug info about database connection (without exposing credentials)
-  if (process.env.leadmulticenter_POSTGRES_URL) {
+  if (process.env.POSTGRES_URL) {
     return {
-      source: 'leadmulticenter_POSTGRES_URL',
+      source: 'POSTGRES_URL',
       present: true,
-      length: process.env.leadmulticenter_POSTGRES_URL.length
+      length: process.env.POSTGRES_URL.length
     };
   }
-  
+
   if (process.env.DATABASE_URL) {
     return {
       source: 'DATABASE_URL',
@@ -148,21 +135,12 @@ export const getDatabaseInfo = () => {
       length: process.env.DATABASE_URL.length
     };
   }
-  
-  const prefix = Object.keys(process.env).find(key => key.endsWith('_POSTGRES_URL'));
-  if (prefix && process.env[prefix]) {
-    return {
-      source: prefix,
-      present: true,
-      length: process.env[prefix]!.length
-    };
-  }
-  
+
   return {
     source: 'none',
     present: false,
     length: 0,
-    availableVars: Object.keys(process.env).filter(key => 
+    availableVars: Object.keys(process.env).filter(key =>
       key.includes('DATABASE') || key.includes('POSTGRES')
     )
   };
@@ -196,15 +174,16 @@ const ensureTable = async () => {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS branches (
       id SERIAL PRIMARY KEY,
+      code TEXT NOT NULL UNIQUE,
       name TEXT NOT NULL UNIQUE,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
   `);
-  
+
   // Create default branch if none exists
   await pool.query(`
-    INSERT INTO branches (name)
-    SELECT 'Main Branch'
+    INSERT INTO branches (code, name)
+    SELECT 'main_branch', 'Main Branch'
     WHERE NOT EXISTS (SELECT 1 FROM branches WHERE name = 'Main Branch');
   `);
   
