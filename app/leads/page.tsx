@@ -121,6 +121,7 @@ export default function LeadsPage() {
         data?: Lead[];
         total?: number;
         storage?: string;
+        databaseInfo?: any;
         error?: string;
       }>(response);
       
