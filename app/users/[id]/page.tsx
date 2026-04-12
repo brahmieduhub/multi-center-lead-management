@@ -34,9 +34,6 @@ export default function UserEditPage() {
   const [branches, setBranches] = useState<Branch[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [creatingBranch, setCreatingBranch] = useState(false);
-  const [newBranchName, setNewBranchName] = useState("");
-  const [newBranchCode, setNewBranchCode] = useState("");
 
   const loadBranches = async () => {
     try {
@@ -152,40 +149,6 @@ export default function UserEditPage() {
     router.push("/users");
   };
 
-  const handleCreateBranch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newBranchName.trim()) return;
-
-    setCreatingBranch(true);
-    try {
-      const response = await fetch('/api/branches', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: newBranchName.trim(),
-          code: newBranchCode.trim() || undefined
-        })
-      });
-
-      if (response.ok) {
-        const payload = await readJson<{ branch?: Branch }>(response);
-        if (payload?.branch) {
-          setBranches([payload.branch]);
-          setForm(prev => ({ ...prev, branchIds: [payload.branch!.id] }));
-          setNewBranchName("");
-          setNewBranchCode("");
-        }
-      } else {
-        const payload = await readJson<{ error?: string }>(response);
-        setError(payload?.error ?? "Failed to create branch");
-      }
-    } catch (err) {
-      setError("Failed to create branch");
-    } finally {
-      setCreatingBranch(false);
-    }
-  };
-
   return (
     <div className="grid" style={{ gap: 24 }}>
       <div className="actions" style={{ justifyContent: "space-between" }}>
@@ -282,34 +245,11 @@ export default function UserEditPage() {
                   currentUser?.role === "super_admin" ? (
                     <div style={{ padding: '12px 0' }}>
                       <p style={{ margin: '0 0 12px 0', color: '#856404' }}>
-                        <strong>No branches yet.</strong> Create your first branch to continue:
+                        <strong>No branches yet.</strong> You need to create a branch before assigning users.
                       </p>
-                      <form onSubmit={handleCreateBranch} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                        <input
-                          type="text"
-                          placeholder="Branch name (e.g., Main Branch)"
-                          value={newBranchName}
-                          onChange={(e) => setNewBranchName(e.target.value)}
-                          disabled={creatingBranch}
-                          style={{ padding: '8px', borderRadius: '4px', border: '1px solid #ddd' }}
-                        />
-                        <input
-                          type="text"
-                          placeholder="Branch code (optional, auto-generated if empty)"
-                          value={newBranchCode}
-                          onChange={(e) => setNewBranchCode(e.target.value)}
-                          disabled={creatingBranch}
-                          style={{ padding: '8px', borderRadius: '4px', border: '1px solid #ddd' }}
-                        />
-                        <button
-                          type="submit"
-                          disabled={creatingBranch || !newBranchName.trim()}
-                          className="primary"
-                          style={{ alignSelf: 'flex-start' }}
-                        >
-                          {creatingBranch ? "Creating..." : "Create First Branch"}
-                        </button>
-                      </form>
+                      <Link href="/branches" className="chip" style={{ background: '#ffc107', color: '#000' }}>
+                        → Go to Branches Page to Create Branch
+                      </Link>
                     </div>
                   ) : (
                     <p className="muted" style={{ margin: 0 }}>

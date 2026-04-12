@@ -70,6 +70,9 @@ export default function UsersPage() {
           <Link className="chip" href="/leads">
             Leads
           </Link>
+          <Link className="chip" href="/branches">
+            Branches
+          </Link>
           <Link className="chip" href="/users/new">
             Create user
           </Link>
