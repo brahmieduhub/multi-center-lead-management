@@ -27,7 +27,7 @@ export default function PageLayout({
 
   return (
     <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
-      <AppHeader currentUser={currentUser} onLogout={auth.logout} />
+      <AppHeader currentUser={currentUser} onLogout={auth.handleLogout} />
       
       <main style={{ flex: 1, padding: "2rem" }}>
         {requireAuth && !currentUser ? (

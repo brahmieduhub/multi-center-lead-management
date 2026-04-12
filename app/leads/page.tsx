@@ -90,7 +90,8 @@ export default function LeadsPage() {
     setError(null);
     try {
       const params = new URLSearchParams();
-      if (currentUser.role === "admin") {
+      const isAdmin = currentUser.role === "super_admin" || currentUser.role === "branch_admin";
+      if (isAdmin) {
         if (filters.schoolId) params.set("schoolId", filters.schoolId);
         if (filters.status) params.set("status", filters.status);
         if (filters.followupDate)
@@ -131,7 +132,8 @@ export default function LeadsPage() {
   };
 
   const loadUsers = async () => {
-    if (!currentUser || currentUser.role !== "admin") {
+    const isAdmin = currentUser?.role === "super_admin" || currentUser?.role === "branch_admin";
+    if (!currentUser || !isAdmin) {
       return;
     }
     const response = await fetch("/api/users");
@@ -143,7 +145,8 @@ export default function LeadsPage() {
   };
 
   const loadUserStats = async () => {
-    if (!currentUser || currentUser.role !== "admin") {
+    const isAdmin = currentUser?.role === "super_admin" || currentUser?.role === "branch_admin";
+    if (!currentUser || !isAdmin) {
       return;
     }
     const response = await fetch("/api/leads/stats");
@@ -495,8 +498,9 @@ export default function LeadsPage() {
         })
       : leads;
 
+  const isAdmin = currentUser?.role === "super_admin" || currentUser?.role === "branch_admin";
   const adminFilteredLeads =
-    currentUser?.role === "admin" && !isStaffMobile
+    isAdmin && !isStaffMobile
       ? leads.filter((lead) => {
           if (!adminSearch.trim()) {
             return true;
@@ -515,7 +519,7 @@ export default function LeadsPage() {
       : leads;
 
   const desktopFilteredLeads =
-    currentUser?.role === "admin"
+    isAdmin
       ? adminFilteredLeads
       : staffDesktopFilteredLeads;
 
@@ -547,7 +551,7 @@ export default function LeadsPage() {
               Call List
             </Link>
           )}
-          {currentUser?.role === "admin" && (
+          {isAdmin && (
             <>
               <Link className="chip" href="/assignments">
                 Assignments
@@ -574,7 +578,7 @@ export default function LeadsPage() {
 
       <AuthCard auth={auth} />
 
-      {currentUser && currentUser.role === "admin" && userStats.length > 0 && (
+      {currentUser && isAdmin && userStats.length > 0 && (
         <div className="card">
           <h2 style={{ marginTop: 0 }}>User Lead Stats</h2>
           <div className="table-wrapper">
@@ -608,7 +612,7 @@ export default function LeadsPage() {
 
       {currentUser && (
         <>
-          {currentUser.role === "admin" && (
+          {isAdmin && (
             <details className="card" open>
               <summary style={{ cursor: "pointer", fontWeight: 600 }}>
                 Add new lead
@@ -739,7 +743,7 @@ export default function LeadsPage() {
                     placeholder="Website form"
                   />
                 </div>
-                {currentUser.role === "admin" && (
+                {isAdmin && (
                   <div>
                     <label>Assigned to</label>
                     <select
@@ -762,7 +766,7 @@ export default function LeadsPage() {
                     </select>
                   </div>
                 )}
-                {currentUser.role === "admin" && (
+                {isAdmin && (
                   <div>
                     <label>Add new school</label>
                     <div className="actions">
@@ -821,7 +825,7 @@ export default function LeadsPage() {
             </details>
           )}
 
-          {currentUser.role === "admin" && (
+          {isAdmin && (
             <details className="card">
               <summary style={{ cursor: "pointer", fontWeight: 600 }}>
                 Filters
@@ -902,7 +906,7 @@ export default function LeadsPage() {
             </details>
           )}
 
-          {currentUser.role === "admin" && (
+          {isAdmin && (
             <details className="card">
               <summary style={{ cursor: "pointer", fontWeight: 600 }}>
                 Bulk assign
@@ -999,7 +1003,7 @@ export default function LeadsPage() {
             </details>
           )}
 
-          {currentUser.role === "admin" && (
+          {isAdmin && (
             <details className="card">
               <summary style={{ cursor: "pointer", fontWeight: 600 }}>
                 Add to Call List
@@ -1061,7 +1065,7 @@ export default function LeadsPage() {
             </details>
           )}
 
-          {currentUser.role === "admin" && (
+          {isAdmin && (
             <details className="card">
               <summary style={{ cursor: "pointer", fontWeight: 600 }}>
                 Bulk import leads
@@ -1101,7 +1105,7 @@ export default function LeadsPage() {
             </details>
           )}
 
-          {currentUser.role === "admin" && (
+          {isAdmin && (
             <details className="card">
               <summary style={{ cursor: "pointer", fontWeight: 600 }}>
                 Data cleanup
@@ -1479,7 +1483,7 @@ export default function LeadsPage() {
                   <table>
                     <thead>
                       <tr>
-                        {currentUser.role === "admin" && (
+                        {isAdmin && (
                           <th>
                             <input
                               type="checkbox"
@@ -1525,7 +1529,7 @@ export default function LeadsPage() {
                     {desktopFilteredLeads.length === 0 && (
                       <tr>
                         <td
-                          colSpan={currentUser.role === "admin" ? 8 : 7}
+                          colSpan={isAdmin ? 8 : 7}
                           className="muted"
                         >
                           No leads found.
@@ -1534,7 +1538,7 @@ export default function LeadsPage() {
                     )}
                       {desktopFilteredLeads.map((lead) => (
                         <tr key={lead.id}>
-                          {currentUser.role === "admin" && (
+                          {isAdmin && (
                             <td>
                               <input
                                 type="checkbox"

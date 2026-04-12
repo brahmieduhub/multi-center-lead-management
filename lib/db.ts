@@ -21,6 +21,7 @@ type MemoryCallList = {
   name: string;
   userId: number;
   createdById: number;
+  branchId: number;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -1118,6 +1119,7 @@ export const createLead = async (input: LeadInput): Promise<Lead> => {
     const now = new Date().toISOString();
     const lead: Lead = {
       id: store.nextId++,
+      branchId: input.branchId ?? 1,
       schoolId,
       schoolName:
         schoolId && store.schools.length
@@ -1562,6 +1564,7 @@ export const listDeletedLeads = async (): Promise<Lead[]> => {
 
   return result.rows.map((row: any) => ({
     id: Number(row.id),
+    branchId: Number(row.branch_id),
     schoolId: row.school_id ?? null,
     schoolName: row.school_name ?? null,
     name: row.name,
@@ -2901,6 +2904,7 @@ export const createCallList = async (input: CallListInput): Promise<CallList> =>
       name: input.name,
       userId: input.userId,
       createdById: input.createdById,
+      branchId: input.branchId,
       isActive: true,
       createdAt: now,
       updatedAt: now

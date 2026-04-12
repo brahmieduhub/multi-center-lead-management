@@ -62,7 +62,8 @@ export default function AssignmentsPage() {
   };
 
   useEffect(() => {
-    if (!currentUser || currentUser.role !== "admin") {
+    const isAdmin = currentUser?.role === "super_admin" || currentUser?.role === "branch_admin";
+    if (!currentUser || !isAdmin) {
       return;
     }
     loadFilters();
@@ -155,7 +156,7 @@ export default function AssignmentsPage() {
 
       {!currentUser ? (
         <AuthCard auth={auth} />
-      ) : currentUser.role !== "admin" ? (
+      ) : currentUser.role !== "super_admin" && currentUser.role !== "branch_admin" ? (
         <div className="card muted">Admins only.</div>
       ) : (
         <>

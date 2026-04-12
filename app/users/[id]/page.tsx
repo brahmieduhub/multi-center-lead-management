@@ -33,7 +33,8 @@ export default function UserEditPage() {
   const [loading, setLoading] = useState(false);
 
   const loadUser = async () => {
-    if (!currentUser || currentUser.role !== "admin" || isNew) {
+    const isAdmin = currentUser?.role === "super_admin" || currentUser?.role === "branch_admin";
+    if (!currentUser || !isAdmin || isNew) {
       return;
     }
     const response = await fetch(`/api/users/${userId}`);
@@ -120,7 +121,7 @@ export default function UserEditPage() {
 
       {!currentUser ? (
         <AuthCard auth={auth} />
-      ) : currentUser.role !== "admin" ? (
+      ) : currentUser.role !== "super_admin" && currentUser.role !== "branch_admin" ? (
         <div className="card muted">Admins only.</div>
       ) : (
         <div className="card">

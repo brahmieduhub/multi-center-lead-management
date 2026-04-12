@@ -44,7 +44,7 @@ export default function LeadDetailPage() {
     notes: ""
   });
   const [interactionError, setInteractionError] = useState<string | null>(null);
-  const isAdmin = currentUser?.role === "admin";
+  const isAdmin = currentUser?.role === "super_admin" || currentUser?.role === "branch_admin";
   const isMobile = useIsMobile();
   const isStaffMobile = isMobile && currentUser?.role === "staff";
   const [callLevel, setCallLevel] = useState<
@@ -128,7 +128,7 @@ export default function LeadDetailPage() {
   };
 
   const loadUsers = async () => {
-    if (!currentUser || currentUser.role !== "admin") {
+    if (!currentUser || !isAdmin) {
       return;
     }
     const response = await fetch("/api/users");
