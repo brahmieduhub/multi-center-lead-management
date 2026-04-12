@@ -14,7 +14,9 @@ const parseId = (id: string) => {
 
 export const GET = async (_request: Request, { params }: Params) => {
   const currentUser = await getCurrentUser();
-  if (!currentUser || currentUser.role !== "admin") {
+  const isAdmin = currentUser?.role === "super_admin" || currentUser?.role === "branch_admin";
+  
+  if (!currentUser || !isAdmin) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -34,7 +36,9 @@ export const GET = async (_request: Request, { params }: Params) => {
 
 export const PUT = async (request: Request, { params }: Params) => {
   const currentUser = await getCurrentUser();
-  if (!currentUser || currentUser.role !== "admin") {
+  const isAdmin = currentUser?.role === "super_admin" || currentUser?.role === "branch_admin";
+  
+  if (!currentUser || !isAdmin) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -69,7 +73,9 @@ export const PUT = async (request: Request, { params }: Params) => {
 
 export const DELETE = async (_request: Request, { params }: Params) => {
   const currentUser = await getCurrentUser();
-  if (!currentUser || currentUser.role !== "admin") {
+  const isAdmin = currentUser?.role === "super_admin" || currentUser?.role === "branch_admin";
+  
+  if (!currentUser || !isAdmin) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

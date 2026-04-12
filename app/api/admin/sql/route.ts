@@ -15,6 +15,13 @@ const isUpdate = (sql: string) => sql.trim().toLowerCase().startsWith("update");
 
 const isDelete = (sql: string) => sql.trim().toLowerCase().startsWith("delete");
 
+const isInsert = (sql: string) => sql.trim().toLowerCase().startsWith("insert");
+
+const isCreate = (sql: string) => {
+  const trimmed = sql.trim().toLowerCase();
+  return trimmed.startsWith("create") || trimmed.startsWith("alter") || trimmed.startsWith("drop");
+};
+
 const hasLimit = (sql: string) => /\blimit\s+\d+/i.test(sql);
 
 export const POST = async (req: Request) => {
@@ -22,7 +29,8 @@ export const POST = async (req: Request) => {
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (user.role !== "admin") {
+  const isAdmin = user.role === "super_admin" || user.role === "branch_admin";
+  if (!isAdmin) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -33,9 +41,15 @@ export const POST = async (req: Request) => {
   }
 
   let finalSql = normalizeSql(sql);
-  if (!isSelectOnly(finalSql) && !isUpdate(finalSql) && !isDelete(finalSql)) {
+  if (
+    !isSelectOnly(finalSql) && 
+    !isUpdate(finalSql) && 
+    !isDelete(finalSql) && 
+    !isInsert(finalSql) && 
+    !isCreate(finalSql)
+  ) {
     return NextResponse.json(
-      { error: "Only SELECT, UPDATE, or DELETE queries are allowed" },
+      { error: "Only SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, or DROP queries are allowed" },
       { status: 400 }
     );
   }

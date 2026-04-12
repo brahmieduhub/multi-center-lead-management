@@ -1,6 +1,7 @@
 import { Pool } from "@neondatabase/serverless";
 import {
   getDefaultStatus,
+  type Branch,
   type CallList,
   type CallListItem,
   type Interaction,
@@ -336,6 +337,9 @@ const ensureTable = async () => {
 
 const mapRow = (row: any): Lead => ({
   id: Number(row.id),
+  branchId: Number(row.branch_id),
+  branchCode: row.branch_code ?? null,
+  branchName: row.branch_name ?? null,
   schoolId: row.school_id ?? null,
   schoolName: row.school_name ?? null,
   name: row.name,
@@ -392,7 +396,125 @@ const mapUserRow = (row: any): UserRecord => ({
 export const getStorageMode = (): StorageMode =>
   hasPostgres() ? "postgres" : "memory";
 
+// ============================================================
+// Branch Management Functions
+// ============================================================
+
+export const listBranches = async (): Promise<Branch[]> => {
+  if (!hasPostgres()) {
+    return [];
+  }
+  
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) return [];
+  
+  const result = await pool.query(`
+    SELECT id, code, name, created_at
+    FROM branches
+    ORDER BY name
+  `);
+  
+  return result.rows.map((row) => ({
+    id: row.id,
+    code: row.code,
+    name: row.name,
+    createdAt: row.created_at ? new Date(row.created_at).toISOString() : ""
+  }));
+};
+
+export const getBranchById = async (id: number): Promise<Branch | null> => {
+  if (!hasPostgres()) return null;
+  
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) return null;
+  
+  const result = await pool.query(
+    `SELECT id, code, name, created_at FROM branches WHERE id = $1`,
+    [id]
+  );
+  
+  if (result.rows.length === 0) return null;
+  
+  const row = result.rows[0];
+  return {
+    id: row.id,
+    code: row.code,
+    name: row.name,
+    createdAt: row.created_at ? new Date(row.created_at).toISOString() : ""
+  };
+};
+
+export const getBranchByCode = async (code: string): Promise<Branch | null> => {
+  if (!hasPostgres()) return null;
+  
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) return null;
+  
+  const result = await pool.query(
+    `SELECT id, code, name, created_at FROM branches WHERE code = $1`,
+    [code]
+  );
+  
+  if (result.rows.length === 0) return null;
+  
+  const row = result.rows[0];
+  return {
+    id: row.id,
+    code: row.code,
+    name: row.name,
+    createdAt: row.created_at ? new Date(row.created_at).toISOString() : ""
+  };
+};
+
+export const getUserBranches = async (userId: number): Promise<Branch[]> => {
+  if (!hasPostgres()) return [];
+  
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) return [];
+  
+  const result = await pool.query(
+    `
+    SELECT b.id, b.code, b.name, b.created_at
+    FROM branches b
+    JOIN user_branches ub ON ub.branch_id = b.id
+    WHERE ub.user_id = $1
+    ORDER BY b.name
+    `,
+    [userId]
+  );
+  
+  return result.rows.map((row) => ({
+    id: row.id,
+    code: row.code,
+    name: row.name,
+    createdAt: row.created_at ? new Date(row.created_at).toISOString() : ""
+  }));
+};
+
+export const userHasAccessToBranch = async (
+  userId: number, 
+  branchId: number
+): Promise<boolean> => {
+  if (!hasPostgres()) return true;
+  
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) return false;
+  
+  const result = await pool.query(
+    `SELECT 1 FROM user_branches WHERE user_id = $1 AND branch_id = $2`,
+    [userId, branchId]
+  );
+  
+  return result.rows.length > 0;
+};
+
 type LeadFilters = {
+  branchId?: number | null;
   assignedUserId?: number | null;
   schoolId?: number;
   status?: LeadStatus;
@@ -665,12 +787,16 @@ export const listLeads = async (filters: LeadFilters = {}): Promise<Lead[]> => {
 
   const result = await pool.query(
     `
-    SELECT leads.*, schools.name AS school_name,
+    SELECT leads.*, 
+      schools.name AS school_name,
+      branches.code AS branch_code,
+      branches.name AS branch_name,
       (SELECT call_level FROM lead_interactions 
        WHERE lead_id = leads.id 
        ORDER BY created_at DESC LIMIT 1) AS last_call_level
     FROM leads
     LEFT JOIN schools ON schools.id = leads.school_id
+    LEFT JOIN branches ON branches.id = leads.branch_id
     ${whereClause}
     ORDER BY 
       CASE WHEN leads.followup_date IS NOT NULL 
@@ -865,6 +991,10 @@ export const countLeads = async (filters: LeadFilters = {}): Promise<number> => 
   const conditions: string[] = [];
   const values: Array<string | number> = [];
 
+  if (filters.branchId !== undefined && filters.branchId !== null) {
+    values.push(filters.branchId);
+    conditions.push(`leads.branch_id = $${values.length}`);
+  }
   if (filters.assignedUserId !== undefined && filters.assignedUserId !== null) {
     values.push(filters.assignedUserId);
     conditions.push(`assigned_user_id = $${values.length}`);
@@ -943,9 +1073,13 @@ export const getLead = async (id: number): Promise<Lead | null> => {
   }
   const result = await pool.query(
     `
-    SELECT leads.*, schools.name AS school_name
+    SELECT leads.*, 
+      schools.name AS school_name,
+      branches.code AS branch_code,
+      branches.name AS branch_name
     FROM leads
     LEFT JOIN schools ON schools.id = leads.school_id
+    LEFT JOIN branches ON branches.id = leads.branch_id
     WHERE leads.id = $1
     LIMIT 1;
   `,
@@ -970,7 +1104,7 @@ const resolveSchoolId = async (input: LeadInput) => {
   if (existing) {
     return existing.id;
   }
-  const created = await createSchool(input.schoolName);
+  const created = await createSchool(input.schoolName, input.branchId);
   return created.id;
 };
 
@@ -1016,6 +1150,7 @@ export const createLead = async (input: LeadInput): Promise<Lead> => {
   const result = await pool.query(
     `
     INSERT INTO leads (
+      branch_id,
       school_id,
       name,
       gender,
@@ -1029,10 +1164,11 @@ export const createLead = async (input: LeadInput): Promise<Lead> => {
       assigned_user_id,
       assigned_date
     )
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
     RETURNING *;
   `,
     [
+      input.branchId,
       schoolId,
       input.name,
       input.gender ?? null,
@@ -1986,7 +2122,10 @@ export const updateUserEmail = async (
   };
 };
 
-export const listSchools = async (assignedUserId?: number): Promise<School[]> => {
+export const listSchools = async (filters?: { branchId?: number; assignedUserId?: number }): Promise<School[]> => {
+  const branchId = filters?.branchId;
+  const assignedUserId = filters?.assignedUserId;
+  
   if (!hasPostgres()) {
     const store = getMemoryStore();
     let filteredSchools = [...store.schools];
@@ -2007,16 +2146,41 @@ export const listSchools = async (assignedUserId?: number): Promise<School[]> =>
   if (!pool) {
     return [];
   }
+  
+  const conditions: string[] = [];
+  const params: number[] = [];
+  
+  if (branchId !== undefined) {
+    params.push(branchId);
+    conditions.push(`s.branch_id = $${params.length}`);
+  }
+  
+  if (assignedUserId !== undefined) {
+    params.push(assignedUserId);
+    conditions.push(`l.assigned_user_id = $${params.length}`);
+  }
+  
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+  const fromClause = assignedUserId !== undefined ? 'JOIN leads l ON l.school_id = s.id' : '';
+  
   let query = `
-    SELECT DISTINCT s.* FROM schools s
-    ${assignedUserId ? 'JOIN leads l ON l.school_id = s.id AND l.assigned_user_id = $1' : ''}
+    SELECT DISTINCT s.*, 
+      b.code AS branch_code,
+      b.name AS branch_name
+    FROM schools s
+    LEFT JOIN branches b ON b.id = s.branch_id
+    ${fromClause}
+    ${whereClause}
     ORDER BY s.name ASC
   `;
-  const params = assignedUserId ? [assignedUserId] : [];
+  
   const result = await pool.query(query, params);
   return result.rows.map((row: any) => ({
     id: Number(row.id),
-    name: row.name
+    name: row.name,
+    branchId: row.branch_id ? Number(row.branch_id) : undefined,
+    branchCode: row.branch_code ?? null,
+    branchName: row.branch_name ?? null
   }));
 };
 
@@ -2046,7 +2210,7 @@ export const getSchoolByName = async (
   return { id: Number(result.rows[0].id), name: result.rows[0].name };
 };
 
-export const createSchool = async (name: string): Promise<School> => {
+export const createSchool = async (name: string, branchId?: number): Promise<School> => {
   if (!hasPostgres()) {
     const store = getMemoryStore();
     const record: School = { id: store.nextSchoolId++, name };
@@ -2061,14 +2225,22 @@ export const createSchool = async (name: string): Promise<School> => {
   }
   const result = await pool.query(
     `
-    INSERT INTO schools (name)
-    VALUES ($1)
+    INSERT INTO schools (name, branch_id)
+    VALUES ($1, $2)
     ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
-    RETURNING *;
+    RETURNING *, 
+      (SELECT code FROM branches WHERE id = schools.branch_id) AS branch_code,
+      (SELECT name FROM branches WHERE id = schools.branch_id) AS branch_name;
   `,
-    [name]
+    [name, branchId ?? null]
   );
-  return { id: Number(result.rows[0].id), name: result.rows[0].name };
+  return { 
+    id: Number(result.rows[0].id), 
+    name: result.rows[0].name,
+    branchId: result.rows[0].branch_id ? Number(result.rows[0].branch_id) : undefined,
+    branchCode: result.rows[0].branch_code ?? null,
+    branchName: result.rows[0].branch_name ?? null
+  };
 };
 
 export const addInteraction = async (
@@ -2533,9 +2705,11 @@ export const getSessionUser = async (
   }
   const result = await pool.query(
     `
-    SELECT u.*
+    SELECT u.*, s.current_branch_id,
+      b.id AS current_branch_id, b.code AS current_branch_code, b.name AS current_branch_name
     FROM user_sessions s
     JOIN users u ON u.id = s.user_id
+    LEFT JOIN branches b ON b.id = s.current_branch_id
     WHERE s.token_hash = $1
       AND s.expires_at > NOW()
     LIMIT 1;
@@ -2545,8 +2719,46 @@ export const getSessionUser = async (
   if (result.rows.length === 0) {
     return null;
   }
-  const { passwordHash, ...user } = mapUserRow(result.rows[0]);
-  return user;
+  
+  const row = result.rows[0];
+  const { passwordHash, ...user } = mapUserRow(row);
+  
+  // Fetch accessible branches for this user
+  const accessibleBranches = await getUserBranches(user.id);
+  
+  // Set current branch from session if available
+  const currentBranch = row.current_branch_id ? {
+    id: Number(row.current_branch_id),
+    code: row.current_branch_code,
+    name: row.current_branch_name,
+    createdAt: ""
+  } : null;
+  
+  return {
+    ...user,
+    accessibleBranches,
+    currentBranch
+  };
+};
+
+export const updateSessionBranch = async (
+  tokenHash: string,
+  branchId: number | null
+) => {
+  if (!hasPostgres()) {
+    return;
+  }
+
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) {
+    throw new Error("Database not configured");
+  }
+  
+  await pool.query(
+    `UPDATE user_sessions SET current_branch_id = $1 WHERE token_hash = $2`,
+    [branchId, tokenHash]
+  );
 };
 
 export const deleteSession = async (tokenHash: string) => {
@@ -2647,6 +2859,7 @@ type CallListInput = {
   name: string;
   userId: number;
   createdById: number;
+  branchId: number;
 };
 
 const mapCallListRow = (row: any): CallList => ({
@@ -2656,6 +2869,9 @@ const mapCallListRow = (row: any): CallList => ({
   userName: row.user_name ?? undefined,
   createdById: Number(row.created_by),
   createdByName: row.created_by_name ?? undefined,
+  branchId: Number(row.branch_id),
+  branchCode: row.branch_code ?? null,
+  branchName: row.branch_name ?? null,
   isActive: Boolean(row.is_active),
   itemCount: row.item_count !== undefined ? Number(row.item_count) : undefined,
   completedCount: row.completed_count !== undefined ? Number(row.completed_count) : undefined,
@@ -2710,10 +2926,21 @@ export const createCallList = async (input: CallListInput): Promise<CallList> =>
     throw new Error("Database not configured");
   }
   const result = await pool.query(
-    `INSERT INTO call_lists (name, user_id, created_by) VALUES ($1, $2, $3) RETURNING *`,
-    [input.name, input.userId, input.createdById]
+    `INSERT INTO call_lists (name, user_id, created_by, branch_id) VALUES ($1, $2, $3, $4) RETURNING *`,
+    [input.name, input.userId, input.createdById, input.branchId]
   );
-  return mapCallListRow(result.rows[0]);
+  const row = await pool.query(
+    `SELECT cl.*, u.name AS user_name, cb.name AS created_by_name,
+       b.code AS branch_code, b.name AS branch_name,
+       0 AS item_count, 0 AS completed_count
+     FROM call_lists cl
+     LEFT JOIN users u ON u.id = cl.user_id
+     LEFT JOIN users cb ON cb.id = cl.created_by
+     LEFT JOIN branches b ON b.id = cl.branch_id
+     WHERE cl.id = $1`,
+    [result.rows[0].id]
+  );
+  return mapCallListRow(row.rows[0]);
 };
 
 export const listCallLists = async (userId?: number): Promise<CallList[]> => {
@@ -2742,19 +2969,23 @@ export const listCallLists = async (userId?: number): Promise<CallList[]> => {
   }
   const query = userId
     ? `SELECT cl.*, u.name AS user_name, cb.name AS created_by_name,
+         b.code AS branch_code, b.name AS branch_name,
          (SELECT COUNT(*) FROM call_list_items WHERE call_list_id = cl.id) AS item_count,
          (SELECT COUNT(*) FROM call_list_items WHERE call_list_id = cl.id AND status = 'done') AS completed_count
        FROM call_lists cl
        LEFT JOIN users u ON u.id = cl.user_id
        LEFT JOIN users cb ON cb.id = cl.created_by
+       LEFT JOIN branches b ON b.id = cl.branch_id
        WHERE cl.user_id = $1
        ORDER BY cl.updated_at DESC`
     : `SELECT cl.*, u.name AS user_name, cb.name AS created_by_name,
+         b.code AS branch_code, b.name AS branch_name,
          (SELECT COUNT(*) FROM call_list_items WHERE call_list_id = cl.id) AS item_count,
          (SELECT COUNT(*) FROM call_list_items WHERE call_list_id = cl.id AND status = 'done') AS completed_count
        FROM call_lists cl
        LEFT JOIN users u ON u.id = cl.user_id
        LEFT JOIN users cb ON cb.id = cl.created_by
+       LEFT JOIN branches b ON b.id = cl.branch_id
        ORDER BY cl.updated_at DESC`;
   const result = await pool.query(query, userId ? [userId] : []);
   return result.rows.map(mapCallListRow);

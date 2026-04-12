@@ -12,14 +12,29 @@ export const GET = async (request: Request) => {
   const assignedTo = searchParams.get("assignedTo");
   const assignedUserId = assignedTo ? Number(assignedTo) : undefined;
 
-  const schools = await listSchools(assignedUserId);
+  // For super_admin with no current branch, show all branches
+  const branchId = user.role === "super_admin" && !user.currentBranch
+    ? undefined
+    : user.currentBranch?.id;
+
+  const schools = await listSchools({ branchId, assignedUserId });
   return NextResponse.json({ data: schools });
 };
 
 export const POST = async (request: Request) => {
   const user = await getCurrentUser();
-  if (!user || user.role !== "admin") {
+  const isAdmin = user?.role === "super_admin" || user?.role === "branch_admin";
+  
+  if (!user || !isAdmin) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  // Validate branch selection
+  if (!user.currentBranch) {
+    return NextResponse.json(
+      { error: "Please select a branch before creating a school" },
+      { status: 400 }
+    );
   }
 
   const payload = await request.json();
@@ -28,6 +43,6 @@ export const POST = async (request: Request) => {
     return NextResponse.json({ error: "Name is required" }, { status: 400 });
   }
 
-  const school = await createSchool(name);
+  const school = await createSchool(name, user.currentBranch.id);
   return NextResponse.json({ data: school });
 };

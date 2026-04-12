@@ -1,9 +1,26 @@
 export type LeadStatus = "new" | "in progress" | "closed" | "admitted";
 export type InteractionType = "call" | "walkin";
-export type UserRole = "admin" | "staff";
+export type UserRole = "super_admin" | "branch_admin" | "staff";
+
+export type Branch = {
+  id: number;
+  code: string;
+  name: string;
+  createdAt: string;
+};
+
+export type UserBranch = {
+  id: number;
+  userId: number;
+  branchId: number;
+  createdAt: string;
+};
 
 export type Lead = {
   id: number;
+  branchId: number;
+  branchCode?: string | null;
+  branchName?: string | null;
   schoolId: number | null;
   schoolName?: string | null;
   name: string;
@@ -24,6 +41,7 @@ export type Lead = {
 };
 
 export type LeadInput = {
+  branchId?: number;
   schoolId?: number | null;
   schoolName?: string;
   name: string;
@@ -42,6 +60,9 @@ export type LeadInput = {
 export type School = {
   id: number;
   name: string;
+  branchId?: number;
+  branchCode?: string | null;
+  branchName?: string | null;
 };
 
 export type Interaction = {
@@ -80,6 +101,8 @@ export type User = {
   email: string;
   role: UserRole;
   createdAt: string;
+  accessibleBranches?: Branch[];
+  currentBranch?: Branch | null;
 };
 
 export type UserInput = {
@@ -217,7 +240,7 @@ export const normalizeInteractionInput = (payload: unknown) => {
   };
 };
 
-const roleValues: UserRole[] = ["admin", "staff"];
+const roleValues: UserRole[] = ["super_admin", "branch_admin", "staff"];
 
 export const normalizeUserInput = (
   payload: unknown,
@@ -266,6 +289,9 @@ export type CallList = {
   userName?: string;
   createdById: number;
   createdByName?: string;
+  branchId: number;
+  branchCode?: string | null;
+  branchName?: string | null;
   isActive: boolean;
   itemCount?: number;
   completedCount?: number;

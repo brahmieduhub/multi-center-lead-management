@@ -8,8 +8,10 @@ export const GET = async () => {
     return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   }
 
+  const isAdmin = user.role === "super_admin" || user.role === "branch_admin";
+
   // Admin sees all lists, staff sees only their own
-  const lists = await listCallLists(user.role === "admin" ? undefined : user.id);
+  const lists = await listCallLists(isAdmin ? undefined : user.id);
   return NextResponse.json({ data: lists });
 };
 
@@ -19,6 +21,14 @@ export const POST = async (request: Request) => {
     return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   }
 
+  // Validate branch selection
+  if (!user.currentBranch) {
+    return NextResponse.json(
+      { error: "Please select a branch before creating a call list" },
+      { status: 400 }
+    );
+  }
+
   const payload = await request.json();
   const { name, userId } = payload;
 
@@ -26,14 +36,17 @@ export const POST = async (request: Request) => {
     return NextResponse.json({ error: "Name is required" }, { status: 400 });
   }
 
+  const isAdmin = user.role === "super_admin" || user.role === "branch_admin";
+
   // Admin can create for any user, staff can only create for themselves
-  const targetUserId = user.role === "admin" && userId ? userId : user.id;
+  const targetUserId = isAdmin && userId ? userId : user.id;
 
   try {
     const callList = await createCallList({
       name: name.trim(),
       userId: targetUserId,
-      createdById: user.id
+      createdById: user.id,
+      branchId: user.currentBranch.id
     });
     return NextResponse.json({ data: callList });
   } catch (err) {

@@ -21,26 +21,34 @@ export const GET = async (request: Request) => {
   const pageSize = Math.min(Number(searchParams.get("pageSize") ?? "50"), 200);
   const offset = (page - 1) * pageSize;
 
-  const filters =
-    user.role === "admin"
-      ? {
-          schoolId: Number.isFinite(schoolId) ? schoolId : undefined,
-          status: status as any,
-          followupDate,
-          limit: pageSize,
-          offset
-        }
-      : {
-          assignedUserId: user.id,
-          schoolId: Number.isFinite(schoolId) ? schoolId : undefined,
-          status: status as any,
-          followupDate,
-          callFilter,
-          interestFilter,
-          search,
-          limit: pageSize,
-          offset
-        };
+  // For super_admin with no current branch, show all branches
+  const branchId = user.role === "super_admin" && !user.currentBranch
+    ? undefined
+    : user.currentBranch?.id;
+
+  const isAdmin = user.role === "super_admin" || user.role === "branch_admin";
+
+  const filters = isAdmin
+    ? {
+        branchId,
+        schoolId: Number.isFinite(schoolId) ? schoolId : undefined,
+        status: status as any,
+        followupDate,
+        limit: pageSize,
+        offset
+      }
+    : {
+        branchId,
+        assignedUserId: user.id,
+        schoolId: Number.isFinite(schoolId) ? schoolId : undefined,
+        status: status as any,
+        followupDate,
+        callFilter,
+        interestFilter,
+        search,
+        limit: pageSize,
+        offset
+      };
 
   const [leads, total] = await Promise.all([
     listLeads(filters),
@@ -62,6 +70,14 @@ export const POST = async (request: Request) => {
     return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   }
 
+  // Validate branch selection
+  if (!user.currentBranch) {
+    return NextResponse.json(
+      { error: "Please select a branch before creating a lead" },
+      { status: 400 }
+    );
+  }
+
   const payload = await request.json();
   const { value, error } = normalizeLeadInput(payload);
 
@@ -69,9 +85,12 @@ export const POST = async (request: Request) => {
     return NextResponse.json({ error }, { status: 400 });
   }
 
+  const isAdmin = user.role === "super_admin" || user.role === "branch_admin";
+
   const lead = await createLead({
     ...value,
-    assignedUserId: user.role === "admin" ? value.assignedUserId ?? null : user.id
+    branchId: user.currentBranch.id,
+    assignedUserId: isAdmin ? value.assignedUserId ?? null : user.id
   });
   return NextResponse.json({ data: lead });
 };

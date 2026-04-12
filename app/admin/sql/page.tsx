@@ -68,7 +68,8 @@ export default function AdminSqlPage() {
   };
 
   useEffect(() => {
-    if (!currentUser || currentUser.role !== "admin") {
+    const isAdmin = currentUser?.role === "super_admin" || currentUser?.role === "branch_admin";
+    if (!currentUser || !isAdmin) {
       return;
     }
     loadSavedQueries();
@@ -196,7 +197,7 @@ export default function AdminSqlPage() {
 
       {!currentUser ? (
         <AuthCard auth={auth} />
-      ) : currentUser.role !== "admin" ? (
+      ) : currentUser.role !== "super_admin" && currentUser.role !== "branch_admin" ? (
         <div className="card muted">Admins only.</div>
       ) : (
         <>
@@ -226,7 +227,7 @@ export default function AdminSqlPage() {
               </div>
             </div>
             <label style={{ marginTop: 16 }}>
-              SQL (SELECT, UPDATE, or DELETE; SELECT max 500 rows)
+              SQL (SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, DROP; SELECT max 500 rows)
             </label>
             <textarea
               value={sql}

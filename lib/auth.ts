@@ -4,7 +4,10 @@ import {
   createSession,
   deleteSession,
   getSessionUser,
-  getUserByEmail
+  getUserByEmail,
+  getUserBranches,
+  updateSessionBranch,
+  userHasAccessToBranch
 } from "./db";
 import type { User } from "./types";
 
@@ -80,4 +83,42 @@ export const authenticateUser = async (email: string, password: string) => {
   }
   const { passwordHash, ...user } = userRecord;
   return user;
+};
+
+export const switchBranch = async (branchId: number | null) => {
+  const user = await getCurrentUser();
+  if (!user) {
+    throw new Error("Not authenticated");
+  }
+  
+  // For super_admin, allow null (All Branches mode) or any branchId
+  if (user.role === "super_admin") {
+    const cookieStore = cookies();
+    const token = cookieStore.get(SESSION_COOKIE)?.value;
+    if (token) {
+      await updateSessionBranch(hashToken(token), branchId);
+    }
+    return;
+  }
+  
+  // For non-super admins, verify they have access to the branch
+  if (branchId !== null) {
+    const hasAccess = await userHasAccessToBranch(user.id, branchId);
+    if (!hasAccess) {
+      throw new Error("No access to this branch");
+    }
+  } else {
+    throw new Error("Must select a branch");
+  }
+  
+  const cookieStore = cookies();
+  const token = cookieStore.get(SESSION_COOKIE)?.value;
+  if (token) {
+    await updateSessionBranch(hashToken(token), branchId);
+  }
+};
+
+export const getCurrentBranch = async () => {
+  const user = await getCurrentUser();
+  return user?.currentBranch ?? null;
 };

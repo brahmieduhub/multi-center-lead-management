@@ -5,13 +5,15 @@ import { normalizeUserInput } from "@/lib/types";
 
 export const GET = async (request: Request) => {
   const user = await getCurrentUser();
-  if (!user || user.role !== "admin") {
+  const isAdmin = user?.role === "super_admin" || user?.role === "branch_admin";
+  
+  if (!user || !isAdmin) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   const { searchParams } = new URL(request.url);
   const name = searchParams.get("name") ?? undefined;
-  const role = (searchParams.get("role") as "admin" | "staff" | null) ?? undefined;
+  const role = (searchParams.get("role") as "super_admin" | "branch_admin" | "staff" | null) ?? undefined;
   const createdFrom = searchParams.get("createdFrom") ?? undefined;
   const createdTo = searchParams.get("createdTo") ?? undefined;
 
@@ -33,11 +35,14 @@ export const POST = async (request: Request) => {
 
   const totalUsers = await countUsers();
   const currentUser = await getCurrentUser();
-  if (totalUsers > 0 && (!currentUser || currentUser.role !== "admin")) {
+  const isAdmin = currentUser?.role === "super_admin" || currentUser?.role === "branch_admin";
+  
+  if (totalUsers > 0 && (!currentUser || !isAdmin)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const role = value.role ?? (totalUsers === 0 ? "admin" : "staff");
+  // First user becomes super_admin, others default to staff
+  const role = value.role ?? (totalUsers === 0 ? "super_admin" : "staff");
   const passwordHash = createPasswordHash(value.password ?? "");
   const user = await createUser({
     name: value.name,

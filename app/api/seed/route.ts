@@ -42,25 +42,29 @@ export const POST = async () => {
 
   try {
     const results = {
+      branches: 0,
       schools: 0,
       users: 0,
       leads: 0
     };
 
-    // Create schools
+    // Get or create default branch (Suncity)
+    let defaultBranchId = 1; // Assume Suncity has ID 1
+    
+    // Create schools with branch
     const schoolMap: Record<string, number> = {};
     for (const schoolName of sampleSchools) {
-      const school = await createSchool(schoolName);
+      const school = await createSchool(schoolName, defaultBranchId);
       schoolMap[schoolName] = school.id;
       results.schools++;
     }
 
-    // Create admin user
+    // Create super admin user
     const adminUser = await createUser({
       name: "Admin User",
       email: "admin@test.com",
       passwordHash: await createPasswordHash("admin123"),
-      role: "admin"
+      role: "super_admin"
     });
     results.users++;
 
@@ -84,7 +88,7 @@ export const POST = async () => {
     const staffUsers = [staff1.id, staff2.id];
     const schoolIds = Object.values(schoolMap);
 
-    // Create leads
+    // Create leads with branch
     for (let i = 0; i < sampleLeads.length; i++) {
       const leadData = sampleLeads[i];
       const schoolId = schoolIds[i % schoolIds.length];
@@ -95,6 +99,7 @@ export const POST = async () => {
         parentName: leadData.parentName,
         phone: leadData.phone,
         schoolId: schoolId,
+        branchId: defaultBranchId,
         status: leadData.status as any,
         assignedUserId: assignedUserId,
         gender: i % 2 === 0 ? "male" : "female",
@@ -104,7 +109,10 @@ export const POST = async () => {
       results.leads++;
     }
 
-    return NextResponse.json(results);
+    return NextResponse.json({
+      ...results,
+      message: "✅ Sample data created successfully! All data assigned to Suncity branch."
+    });
   } catch (error: any) {
     console.error("Seed error:", error);
     return NextResponse.json(

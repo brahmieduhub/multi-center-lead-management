@@ -13,11 +13,20 @@ export const POST = async (request: Request) => {
     return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   }
 
+  // Validate branch selection
+  if (!user.currentBranch) {
+    return NextResponse.json(
+      { error: "Please select a branch before importing leads" },
+      { status: 400 }
+    );
+  }
+
   const payload = (await request.json()) as Payload;
   if (!Array.isArray(payload.rows)) {
     return NextResponse.json({ error: "Rows array is required" }, { status: 400 });
   }
 
+  const isAdmin = user.role === "super_admin" || user.role === "branch_admin";
   const errors: { index: number; error: string }[] = [];
   let created = 0;
 
@@ -31,8 +40,8 @@ export const POST = async (request: Request) => {
 
     await createLead({
       ...value,
-      assignedUserId:
-        user.role === "admin" ? value.assignedUserId ?? null : user.id
+      branchId: user.currentBranch.id,
+      assignedUserId: isAdmin ? value.assignedUserId ?? null : user.id
     });
     created += 1;
   }

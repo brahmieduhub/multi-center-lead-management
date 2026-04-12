@@ -28,7 +28,9 @@ export const GET = async (_request: Request, { params }: Params) => {
     return NextResponse.json({ error: "Lead not found" }, { status: 404 });
   }
 
-  if (user.role !== "admin" && lead.assignedUserId !== user.id) {
+  const isAdmin = user.role === "super_admin" || user.role === "branch_admin";
+
+  if (!isAdmin && lead.assignedUserId !== user.id) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -57,14 +59,16 @@ export const PUT = async (request: Request, { params }: Params) => {
     return NextResponse.json({ error: "Lead not found" }, { status: 404 });
   }
 
-  if (user.role !== "admin" && existing.assignedUserId !== user.id) {
+  const isAdmin = user.role === "super_admin" || user.role === "branch_admin";
+
+  if (!isAdmin && existing.assignedUserId !== user.id) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   const lead = await updateLead(id, {
     ...value,
-    assignedUserId:
-      user.role === "admin" ? value.assignedUserId ?? null : existing.assignedUserId
+    branchId: existing.branchId,
+    assignedUserId: isAdmin ? value.assignedUserId ?? null : existing.assignedUserId
   });
   if (!lead) {
     return NextResponse.json({ error: "Lead not found" }, { status: 404 });
@@ -79,7 +83,9 @@ export const DELETE = async (_request: Request, { params }: Params) => {
     return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   }
 
-  if (user.role !== "admin") {
+  const isAdmin = user.role === "super_admin" || user.role === "branch_admin";
+
+  if (!isAdmin) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
