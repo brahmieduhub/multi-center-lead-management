@@ -1,15 +1,30 @@
 import { NextResponse } from "next/server";
 import { Pool } from "@neondatabase/serverless";
 
+const getDatabaseUrl = () => {
+  if (process.env.DATABASE_URL) {
+    return process.env.DATABASE_URL;
+  }
+  
+  // Check for Supabase/Vercel Postgres pooling URL
+  const prefix = Object.keys(process.env).find(key => key.endsWith('_POSTGRES_URL'));
+  if (prefix) {
+    return process.env[prefix];
+  }
+  
+  return null;
+};
+
 export const POST = async () => {
-  const databaseUrl = process.env.DATABASE_URL;
+  const databaseUrl = getDatabaseUrl();
   
   if (!databaseUrl) {
     return NextResponse.json(
       { 
         error: "DATABASE_URL not configured",
-        detail: "Please ensure DATABASE_URL environment variable is set",
-        env: process.env.NODE_ENV
+        detail: "No DATABASE_URL or *_POSTGRES_URL environment variable found",
+        env: process.env.NODE_ENV,
+        availableKeys: Object.keys(process.env).filter(k => k.includes('POSTGRES')).join(', ')
       },
       { status: 400 }
     );
