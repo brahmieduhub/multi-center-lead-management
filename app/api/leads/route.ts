@@ -17,6 +17,11 @@ export const GET = async (request: Request) => {
   const callFilter = searchParams.get("callFilter") ?? undefined;
   const interestFilter = searchParams.get("interestFilter") ?? undefined;
   const search = searchParams.get("search") ?? undefined;
+  const assignedUserIdRaw = searchParams.get("assignedUserId");
+  // "unassigned" means explicitly unassigned leads (assignedUserId = null)
+  const assignedUserIdFilter = assignedUserIdRaw === "unassigned"
+    ? null
+    : assignedUserIdRaw ? Number(assignedUserIdRaw) : undefined;
   const page = Number(searchParams.get("page") ?? "1");
   const pageSize = Math.min(Number(searchParams.get("pageSize") ?? "50"), 200);
   const offset = (page - 1) * pageSize;
@@ -34,6 +39,9 @@ export const GET = async (request: Request) => {
         schoolId: Number.isFinite(schoolId) ? schoolId : undefined,
         status: status as any,
         followupDate,
+        assignedUserId: assignedUserIdFilter,
+        interestFilter,
+        search,
         limit: pageSize,
         offset
       }
