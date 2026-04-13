@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { listBranches, getUserBranches, createBranch, setUserBranches } from "@/lib/db";
+import { createBranch, listBranches, getUserBranches } from "@/lib/db";
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -16,10 +16,7 @@ export async function GET() {
 
     return NextResponse.json({ branches, currentBranch: user.currentBranch });
   } catch (error: any) {
-    return NextResponse.json(
-      { error: error.message || "Failed to fetch branches" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: error.message || "Failed to fetch branches" }, { status: 500 });
   }
 }
 
@@ -45,22 +42,15 @@ export async function POST(request: Request) {
       );
     }
 
-    const branch = await createBranch(name.trim(), code?.trim());
-
-    // Automatically give the creator access to this branch
-    const currentBranches = await getUserBranches(user.id);
-    await setUserBranches(user.id, [...currentBranches.map(b => b.id), branch.id]);
-
-    return NextResponse.json({ branch }, { status: 201 });
+    const branch = await createBranch({ name: name.trim(), code: code?.trim() });
+    return NextResponse.json({ data: branch }, { status: 201 });
   } catch (error: any) {
-    // Handle unique constraint violations
-    if (error?.message?.includes("unique") || error?.code === "23505") {
+    if (error?.message?.includes("unique") || error?.code === "23505" || error?.message?.includes("already exists")) {
       return NextResponse.json(
         { error: "A branch with this name or code already exists" },
         { status: 409 }
       );
     }
-
     return NextResponse.json(
       { error: error.message || "Failed to create branch" },
       { status: 500 }

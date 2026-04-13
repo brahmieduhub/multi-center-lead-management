@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createPasswordHash, getCurrentUser } from "@/lib/auth";
-import { deleteUser, getUserById, updateUser } from "@/lib/db";
+import { deleteUser, getUserById, getUserBranches, updateUser } from "@/lib/db";
 import { normalizeUserInput } from "@/lib/types";
 
 type Params = {
@@ -12,10 +12,21 @@ const parseId = (id: string) => {
   return Number.isNaN(parsed) ? null : parsed;
 };
 
+const canManageUser = async (currentUser: Awaited<ReturnType<typeof getCurrentUser>>, targetId: number) => {
+  if (!currentUser) return false;
+  if (currentUser.role === "super_admin") return true;
+  if (currentUser.role !== "branch_admin") return false;
+  // branch_admin can only manage users in their branch
+  const branchId = currentUser.currentBranch?.id;
+  if (!branchId) return false;
+  const targetBranches = await getUserBranches(targetId);
+  return targetBranches.some((b) => b.id === branchId);
+};
+
 export const GET = async (_request: Request, { params }: Params) => {
   const currentUser = await getCurrentUser();
   const isAdmin = currentUser?.role === "super_admin" || currentUser?.role === "branch_admin";
-  
+
   if (!currentUser || !isAdmin) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -23,6 +34,10 @@ export const GET = async (_request: Request, { params }: Params) => {
   const id = parseId(params.id);
   if (!id) {
     return NextResponse.json({ error: "Invalid id" }, { status: 400 });
+  }
+
+  if (!(await canManageUser(currentUser, id))) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   const record = await getUserById(id);
@@ -37,7 +52,7 @@ export const GET = async (_request: Request, { params }: Params) => {
 export const PUT = async (request: Request, { params }: Params) => {
   const currentUser = await getCurrentUser();
   const isAdmin = currentUser?.role === "super_admin" || currentUser?.role === "branch_admin";
-  
+
   if (!currentUser || !isAdmin) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -45,6 +60,10 @@ export const PUT = async (request: Request, { params }: Params) => {
   const id = parseId(params.id);
   if (!id) {
     return NextResponse.json({ error: "Invalid id" }, { status: 400 });
+  }
+
+  if (!(await canManageUser(currentUser, id))) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   const payload = await request.json();
@@ -74,7 +93,7 @@ export const PUT = async (request: Request, { params }: Params) => {
 export const DELETE = async (_request: Request, { params }: Params) => {
   const currentUser = await getCurrentUser();
   const isAdmin = currentUser?.role === "super_admin" || currentUser?.role === "branch_admin";
-  
+
   if (!currentUser || !isAdmin) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -82,6 +101,10 @@ export const DELETE = async (_request: Request, { params }: Params) => {
   const id = parseId(params.id);
   if (!id) {
     return NextResponse.json({ error: "Invalid id" }, { status: 400 });
+  }
+
+  if (!(await canManageUser(currentUser, id))) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   const deleted = await deleteUser(id);

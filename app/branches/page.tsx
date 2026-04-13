@@ -2,167 +2,124 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { AuthCard } from "@/app/components/auth-card";
-import { readJson } from "@/app/components/http";
+import { Plus, Pencil, Users, GitMerge, Building2 } from "lucide-react";
 import { useAuth } from "@/app/components/auth-context";
+import { AuthCard } from "@/app/components/auth-card";
 import type { Branch } from "@/lib/types";
+
+type BranchRow = Branch & { userCount?: number; leadCount?: number };
 
 export default function BranchesPage() {
   const auth = useAuth();
   const { currentUser } = auth;
-  const [branches, setBranches] = useState<Branch[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [branches, setBranches] = useState<BranchRow[]>([]);
   const [loading, setLoading] = useState(false);
-  const [creating, setCreating] = useState(false);
-  const [newBranchName, setNewBranchName] = useState("");
-  const [newBranchCode, setNewBranchCode] = useState("");
+  const [error, setError] = useState<string | null>(null);
 
-  const loadBranches = async () => {
+  const load = async () => {
+    setLoading(true);
+    setError(null);
     try {
-      const response = await fetch('/api/branches');
-      if (response.ok) {
-        const payload = await readJson<{ branches?: Branch[] }>(response);
-        setBranches(payload?.branches ?? []);
-      }
-    } catch (err) {
-      console.error('Failed to load branches:', err);
+      const res = await fetch("/api/branches");
+      if (!res.ok) throw new Error("Failed to load branches");
+      const payload = await res.json();
+      // Fetch per-branch stats in parallel
+      const list: Branch[] = payload.branches ?? [];
+      const withStats = await Promise.all(
+        list.map(async (b) => {
+          try {
+            const r = await fetch(`/api/branches/${b.id}`);
+            if (!r.ok) return b as BranchRow;
+            const d = await r.json();
+            return { ...b, userCount: d.data?.userCount ?? 0, leadCount: d.data?.leadCount ?? 0 } as BranchRow;
+          } catch {
+            return b as BranchRow;
+          }
+        })
+      );
+      setBranches(withStats);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error");
+    } finally {
+      setLoading(false);
     }
   };
 
   useEffect(() => {
-    if (currentUser?.role === "super_admin") {
-      loadBranches();
-    }
+    if (currentUser) load();
   }, [currentUser]);
 
-  const handleCreateBranch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newBranchName.trim()) return;
-
-    setCreating(true);
-    setError(null);
-    try {
-      const response = await fetch('/api/branches', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: newBranchName.trim(),
-          code: newBranchCode.trim() || undefined
-        })
-      });
-
-      if (response.ok) {
-        const payload = await readJson<{ branch?: Branch }>(response);
-        if (payload?.branch) {
-          setBranches(prev => [...prev, payload.branch!]);
-          setNewBranchName("");
-          setNewBranchCode("");
-        }
-      } else {
-        const payload = await readJson<{ error?: string }>(response);
-        setError(payload?.error ?? "Failed to create branch");
-      }
-    } catch (err) {
-      setError("Failed to create branch");
-    } finally {
-      setCreating(false);
-    }
-  };
-
-  if (!currentUser) {
-    return <AuthCard auth={auth} />;
-  }
+  if (!currentUser) return <AuthCard auth={auth} />;
 
   if (currentUser.role !== "super_admin") {
     return (
-      <div className="grid" style={{ gap: 24 }}>
-        <div className="card muted">Only super admins can manage branches.</div>
+      <div className="card muted" style={{ maxWidth: 480 }}>
+        Branch management is restricted to Super Admins.
       </div>
     );
   }
 
   return (
     <div className="grid" style={{ gap: 24 }}>
-      <div className="actions" style={{ justifyContent: "space-between" }}>
+      {/* Header */}
+      <div className="actions spread">
         <div>
-          <h1>Branches</h1>
-          <p className="muted">Manage branches and locations</p>
+          <h1 className="page-title">Branches</h1>
+          <p className="page-subtitle">{branches.length} branch{branches.length !== 1 ? "es" : ""} configured</p>
         </div>
-        <div className="actions">
-          <Link className="chip" href="/leads">
-            Dashboard
-          </Link>
-          <Link className="chip" href="/users">
-            Users
-          </Link>
-        </div>
+        <Link href="/branches/new" className="chip chip-active" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <Plus size={14} /> New Branch
+        </Link>
       </div>
 
-      <div className="card">
-        <h2 style={{ marginTop: 0 }}>Create New Branch</h2>
-        <form onSubmit={handleCreateBranch} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <div className="grid grid-2">
-            <div>
-              <label>Branch Name *</label>
-              <input
-                type="text"
-                placeholder="e.g., Suncity Branch"
-                value={newBranchName}
-                onChange={(e) => setNewBranchName(e.target.value)}
-                disabled={creating}
-              />
-            </div>
-            <div>
-              <label>Branch Code (optional)</label>
-              <input
-                type="text"
-                placeholder="e.g., suncity (auto-generated if empty)"
-                value={newBranchCode}
-                onChange={(e) => setNewBranchCode(e.target.value)}
-                disabled={creating}
-              />
-            </div>
-          </div>
-          <div className="actions">
-            <button
-              type="submit"
-              className="primary"
-              disabled={creating || !newBranchName.trim()}
-            >
-              {creating ? "Creating..." : "Create Branch"}
-            </button>
-          </div>
-          {error && <p className="muted" style={{ color: '#dc2626' }}>{error}</p>}
-        </form>
-      </div>
+      {error && <div className="card" style={{ borderLeft: "4px solid #ef4444", color: "#b91c1c" }}>{error}</div>}
 
-      <div className="card">
-        <h2 style={{ marginTop: 0 }}>All Branches</h2>
-        <table>
-          <thead>
-            <tr>
-              <th>Code</th>
-              <th>Name</th>
-              <th>Created</th>
-            </tr>
-          </thead>
-          <tbody>
-            {branches.length === 0 && (
-              <tr>
-                <td colSpan={3} className="muted">
-                  No branches created yet. Create your first branch above.
-                </td>
-              </tr>
-            )}
-            {branches.map((branch) => (
-              <tr key={branch.id}>
-                <td><code>{branch.code}</code></td>
-                <td>{branch.name}</td>
-                <td>{new Date(branch.createdAt).toLocaleDateString()}</td>
-              </tr>
+      {/* Cards grid */}
+      <div className="grid grid-2" style={{ gap: 16 }}>
+        {loading
+          ? Array.from({ length: 3 }).map((_, i) => (
+              <div key={i} className="card" style={{ height: 120, opacity: 0.4 }} />
+            ))
+          : branches.map((branch) => (
+              <div key={branch.id} className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    <div style={{
+                      height: 40, width: 40, borderRadius: 10,
+                      background: "#eff6ff", display: "flex", alignItems: "center", justifyContent: "center"
+                    }}>
+                      <Building2 size={18} color="#2563eb" />
+                    </div>
+                    <div>
+                      <div style={{ fontWeight: 700, fontSize: 15 }}>{branch.name}</div>
+                      {branch.code && (
+                        <div style={{ fontSize: 11, color: "#6b7280", fontFamily: "monospace", marginTop: 2 }}>
+                          {branch.code}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <Link href={`/branches/${branch.id}`} className="chip" style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 12 }}>
+                    <Pencil size={11} /> Edit
+                  </Link>
+                </div>
+
+                <div style={{ display: "flex", gap: 16 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: "#374151" }}>
+                    <Users size={14} color="#6366f1" />
+                    <span><strong>{branch.userCount ?? "—"}</strong> users</span>
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: "#374151" }}>
+                    <GitMerge size={14} color="#10b981" />
+                    <span><strong>{branch.leadCount ?? "—"}</strong> leads</span>
+                  </div>
+                </div>
+
+                <div style={{ fontSize: 12, color: "#9ca3af" }}>
+                  Created {new Date(branch.createdAt).toLocaleDateString()}
+                </div>
+              </div>
             ))}
-          </tbody>
-        </table>
       </div>
     </div>
   );

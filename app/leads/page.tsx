@@ -7,7 +7,6 @@ import { readJson } from "@/app/components/http";
 import { useAuth } from "@/app/components/auth-context";
 import { useIsMobile } from "@/app/components/use-mobile";
 import type { CallList, Lead, LeadStatus, School, User } from "@/lib/types";
-import type { UserLeadStats } from "@/lib/db";
 
 const statusOptions: LeadStatus[] = ["new", "in progress", "closed", "admitted"];
 
@@ -21,10 +20,13 @@ export default function LeadsPage() {
   const [error, setError] = useState<string | null>(null);
   const [users, setUsers] = useState<User[]>([]);
   const [schools, setSchools] = useState<School[]>([]);
-  const [filters, setFilters] = useState({ schoolId: "", status: "", followupDate: "" });
+  const [filters, setFilters] = useState({ schoolId: "", status: "", followupDate: "", assignedUserId: "", interestFilter: "" });
   const [staffFilters, setStaffFilters] = useState({ schoolId: "", status: "", followupDate: "" });
   const [selectedLeadIds, setSelectedLeadIds] = useState<number[]>([]);
+  const [showAssignPanel, setShowAssignPanel] = useState(false);
   const [bulkAssignUserId, setBulkAssignUserId] = useState<number | null>(null);
+  const [bulkAssignUserIds, setBulkAssignUserIds] = useState<number[]>([]);
+  const [bulkAssignMode, setBulkAssignMode] = useState<"single" | "group">("single");
   const [bulkAssignDateOptions, setBulkAssignDateOptions] = useState({
     today: false, tomorrow: false, dayAfter: false, custom: ""
   });
@@ -39,13 +41,13 @@ export default function LeadsPage() {
   const [staffSearch, setStaffSearch] = useState("");
   const [staffSchoolFilter, setStaffSchoolFilter] = useState<number | "all">("all");
   const [adminSearch, setAdminSearch] = useState("");
-  const [userStats, setUserStats] = useState<UserLeadStats[]>([]);
   const [callLists, setCallLists] = useState<CallList[]>([]);
   const [selectedCallListId, setSelectedCallListId] = useState<number | null>(null);
   const [newCallListName, setNewCallListName] = useState("");
   const [staffSchools, setStaffSchools] = useState<School[]>([]);
 
   const isAdmin = currentUser?.role === "super_admin" || currentUser?.role === "branch_admin";
+  const activeBranchId = currentUser?.currentBranch?.id ?? null;
 
   const loadLeads = async () => {
     if (!currentUser) return;
@@ -57,6 +59,8 @@ export default function LeadsPage() {
         if (filters.schoolId) params.set("schoolId", filters.schoolId);
         if (filters.status) params.set("status", filters.status);
         if (filters.followupDate) params.set("followupDate", filters.followupDate);
+        if (filters.assignedUserId) params.set("assignedUserId", filters.assignedUserId);
+        if (filters.interestFilter) params.set("interestFilter", filters.interestFilter);
         if (adminSearch.trim()) params.set("search", adminSearch.trim());
       } else if (currentUser.role === "staff" && !isMobile) {
         if (staffFilters.schoolId) params.set("schoolId", staffFilters.schoolId);
@@ -94,15 +98,6 @@ export default function LeadsPage() {
     }
   };
 
-  const loadUserStats = async () => {
-    if (!currentUser || !isAdmin) return;
-    const response = await fetch("/api/leads/stats");
-    if (response.ok) {
-      const payload = await readJson<{ data?: UserLeadStats[] }>(response);
-      setUserStats(payload?.data ?? []);
-    }
-  };
-
   const loadSchools = async () => {
     if (!currentUser) return;
     const response = await fetch("/api/schools");
@@ -135,10 +130,17 @@ export default function LeadsPage() {
     loadLeads();
     loadUsers();
     loadSchools();
-    loadUserStats();
     loadCallLists();
     loadStaffSchools();
-  }, [currentUser, page, staffStatusFilter, staffCallFilter, staffInterestFilter, staffSchoolFilter, staffSearch]);
+  }, [currentUser, activeBranchId, page, staffStatusFilter, staffCallFilter, staffInterestFilter, staffSchoolFilter, staffSearch]);
+
+  // Reset to page 1 and clear filters when branch changes
+  useEffect(() => {
+    setPage(1);
+    setFilters({ schoolId: "", status: "", followupDate: "", assignedUserId: "", interestFilter: "" });
+    setAdminSearch("");
+    setSelectedLeadIds([]);
+  }, [activeBranchId]);
 
   useEffect(() => {
     if (isStaffMobile) setPage(1);
@@ -151,23 +153,42 @@ export default function LeadsPage() {
   };
 
   const handleBulkAssign = async () => {
-    if (!bulkAssignUserId || selectedLeadIds.length === 0) return;
     const assignedDates: string[] = [];
     if (bulkAssignDateOptions.today) assignedDates.push(getDateString(0));
     if (bulkAssignDateOptions.tomorrow) assignedDates.push(getDateString(1));
     if (bulkAssignDateOptions.dayAfter) assignedDates.push(getDateString(2));
     if (bulkAssignDateOptions.custom) assignedDates.push(bulkAssignDateOptions.custom);
 
-    const response = await fetch("/api/leads/assign", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ leadIds: selectedLeadIds, assignedUserId: bulkAssignUserId, assignedDates })
-    });
-    if (response.ok) {
-      setSelectedLeadIds([]);
-      setBulkAssignDateOptions({ today: false, tomorrow: false, dayAfter: false, custom: "" });
-      await loadLeads();
+    if (bulkAssignMode === "single") {
+      if (!bulkAssignUserId || selectedLeadIds.length === 0) return;
+      const response = await fetch("/api/leads/assign", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ leadIds: selectedLeadIds, assignedUserId: bulkAssignUserId, assignedDates })
+      });
+      if (!response.ok) return;
+    } else {
+      // Group assignment — distribute leads round-robin across selected staff
+      if (bulkAssignUserIds.length === 0 || selectedLeadIds.length === 0) return;
+      const chunks: { userId: number; leadIds: number[] }[] = bulkAssignUserIds.map((id) => ({ userId: id, leadIds: [] }));
+      selectedLeadIds.forEach((lid, i) => chunks[i % chunks.length].leadIds.push(lid));
+      await Promise.all(
+        chunks
+          .filter((c) => c.leadIds.length > 0)
+          .map((c) =>
+            fetch("/api/leads/assign", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ leadIds: c.leadIds, assignedUserId: c.userId, assignedDates })
+            })
+          )
+      );
     }
+
+    setSelectedLeadIds([]);
+    setShowAssignPanel(false);
+    setBulkAssignDateOptions({ today: false, tomorrow: false, dayAfter: false, custom: "" });
+    await loadLeads();
   };
 
   const handleAddToCallList = async (replace: boolean = false) => {
@@ -236,41 +257,6 @@ export default function LeadsPage() {
 
       {currentUser && (
         <>
-          {/* Counselor stats — admin only, collapsed */}
-          {isAdmin && userStats.length > 0 && (
-            <details className="card">
-              <summary style={{ cursor: "pointer", fontWeight: 600 }}>
-                Counselor Stats ({userStats.length} counselors)
-              </summary>
-              <div className="table-wrapper" style={{ marginTop: 12 }}>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Counselor</th>
-                      <th>New</th>
-                      <th>In Progress</th>
-                      <th>Closed</th>
-                      <th>Admitted</th>
-                      <th>Total</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {userStats.map((stat) => (
-                      <tr key={stat.name}>
-                        <td>{stat.name}</td>
-                        <td>{stat.new}</td>
-                        <td>{stat.inProgress}</td>
-                        <td>{stat.closed}</td>
-                        <td>{stat.admitted}</td>
-                        <td><strong>{stat.totalLeads}</strong></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </details>
-          )}
-
           {/* Admin filters — always visible inline */}
           {isAdmin && (
             <div className="card">
@@ -316,6 +302,30 @@ export default function LeadsPage() {
                     onChange={(e) => setFilters((prev) => ({ ...prev, followupDate: e.target.value }))}
                   />
                 </div>
+                <div>
+                  <label>Assigned to</label>
+                  <select
+                    value={filters.assignedUserId}
+                    onChange={(e) => setFilters((prev) => ({ ...prev, assignedUserId: e.target.value }))}
+                  >
+                    <option value="">All counselors</option>
+                    <option value="unassigned">— Unassigned —</option>
+                    {users.filter((u) => u.role === "staff").map((u) => (
+                      <option key={u.id} value={String(u.id)}>{u.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label>Interest level</label>
+                  <select
+                    value={filters.interestFilter}
+                    onChange={(e) => setFilters((prev) => ({ ...prev, interestFilter: e.target.value }))}
+                  >
+                    <option value="">All leads</option>
+                    <option value="warm">Warm</option>
+                    <option value="positive">Positive</option>
+                  </select>
+                </div>
               </div>
               <div className="actions" style={{ marginTop: 12 }}>
                 <button className="primary" type="button" onClick={() => { setPage(1); loadLeads(); }}>
@@ -325,7 +335,7 @@ export default function LeadsPage() {
                   className="secondary"
                   type="button"
                   onClick={() => {
-                    setFilters({ schoolId: "", status: "", followupDate: "" });
+                    setFilters({ schoolId: "", status: "", followupDate: "", assignedUserId: "", interestFilter: "" });
                     setAdminSearch("");
                     setPage(1);
                     loadLeads();
@@ -340,25 +350,86 @@ export default function LeadsPage() {
           {/* Selection action bar — only when leads are selected */}
           {isAdmin && selectedLeadIds.length > 0 && (
             <div className="card" style={{ borderLeft: "4px solid #1f2f44" }}>
-              <div className="actions" style={{ justifyContent: "space-between", marginBottom: 16 }}>
-                <strong style={{ color: "#1f2f44" }}>{selectedLeadIds.length} leads selected</strong>
-                <button className="secondary" type="button" onClick={() => setSelectedLeadIds([])}>
-                  Clear selection
-                </button>
+              {/* Compact bar — always visible when leads are checked */}
+              <div className="actions" style={{ justifyContent: "space-between" }}>
+                <strong style={{ color: "#1f2f44" }}>{selectedLeadIds.length} lead{selectedLeadIds.length !== 1 ? "s" : ""} selected</strong>
+                <div className="actions">
+                  <button
+                    type="button"
+                    className={`chip ${showAssignPanel ? "chip-active" : ""}`}
+                    onClick={() => setShowAssignPanel((p) => !p)}
+                  >
+                    {showAssignPanel ? "▲ Hide actions" : "▼ Assign / Add to list"}
+                  </button>
+                  <button className="secondary" type="button" onClick={() => { setSelectedLeadIds([]); setShowAssignPanel(false); }}>
+                    Clear
+                  </button>
+                </div>
               </div>
+
+              {/* Expandable panel */}
+              {showAssignPanel && (
+              <div style={{ marginTop: 16 }}>
               <div className="grid grid-2" style={{ gap: 20 }}>
                 {/* Assign panel */}
                 <div>
-                  <p style={{ margin: "0 0 8px", fontWeight: 600, fontSize: 14 }}>Assign to counselor</p>
-                  <select
-                    value={bulkAssignUserId ?? ""}
-                    onChange={(e) => setBulkAssignUserId(e.target.value ? Number(e.target.value) : null)}
-                  >
-                    <option value="">Select counselor</option>
-                    {users.filter((u) => u.role === "staff").map((user) => (
-                      <option key={user.id} value={user.id}>{user.name}</option>
-                    ))}
-                  </select>
+                  <div className="actions" style={{ marginBottom: 8 }}>
+                    <p style={{ margin: 0, fontWeight: 600, fontSize: 14 }}>Assign to counselor</p>
+                    <div className="actions" style={{ gap: 6 }}>
+                      <button
+                        type="button"
+                        className={`chip ${bulkAssignMode === "single" ? "chip-active" : "light"}`}
+                        style={{ fontSize: 11 }}
+                        onClick={() => setBulkAssignMode("single")}
+                      >Single</button>
+                      <button
+                        type="button"
+                        className={`chip ${bulkAssignMode === "group" ? "chip-active" : "light"}`}
+                        style={{ fontSize: 11 }}
+                        onClick={() => setBulkAssignMode("group")}
+                      >Group (round-robin)</button>
+                    </div>
+                  </div>
+
+                  {bulkAssignMode === "single" ? (
+                    <select
+                      value={bulkAssignUserId ?? ""}
+                      onChange={(e) => setBulkAssignUserId(e.target.value ? Number(e.target.value) : null)}
+                    >
+                      <option value="">Select counselor</option>
+                      {users.filter((u) => u.role === "staff").map((u) => (
+                        <option key={u.id} value={u.id}>{u.name}</option>
+                      ))}
+                    </select>
+                  ) : (
+                    <div style={{ display: "grid", gap: 6, padding: "8px 10px", border: "1px solid #e5e7eb", borderRadius: 6, background: "#f9fafb" }}>
+                      {users.filter((u) => u.role === "staff").length === 0 && (
+                        <span className="muted" style={{ fontSize: 12 }}>No staff in this branch</span>
+                      )}
+                      {users.filter((u) => u.role === "staff").map((u) => {
+                        const checked = bulkAssignUserIds.includes(u.id);
+                        const share = bulkAssignUserIds.length > 0 && checked
+                          ? Math.ceil(selectedLeadIds.length / bulkAssignUserIds.length)
+                          : null;
+                        return (
+                          <label key={u.id} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer" }}>
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) => setBulkAssignUserIds((prev) =>
+                                e.target.checked ? [...prev, u.id] : prev.filter((id) => id !== u.id)
+                              )}
+                            />
+                            <span style={{ flex: 1 }}>{u.name}</span>
+                            {share !== null && (
+                              <span className="muted" style={{ fontSize: 11 }}>~{share} leads</span>
+                            )}
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+
                   <div style={{ display: "flex", gap: 12, marginTop: 10, flexWrap: "wrap" }}>
                     <label style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 13 }}>
                       <input type="checkbox" checked={bulkAssignDateOptions.today}
@@ -386,7 +457,11 @@ export default function LeadsPage() {
                     type="button"
                     style={{ marginTop: 10 }}
                     onClick={handleBulkAssign}
-                    disabled={!bulkAssignUserId}
+                    disabled={
+                      bulkAssignMode === "single"
+                        ? !bulkAssignUserId
+                        : bulkAssignUserIds.length === 0
+                    }
                   >
                     Assign {selectedLeadIds.length} leads
                   </button>
@@ -429,6 +504,8 @@ export default function LeadsPage() {
                 </div>
               </div>
               {error && <p className="muted" style={{ marginTop: 8 }}>{error}</p>}
+              </div>
+              )}
             </div>
           )}
 

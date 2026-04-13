@@ -46,6 +46,8 @@ type MemoryStore = {
   sessions: SessionRecord[];
   callLists: MemoryCallList[];
   callListItems: MemoryCallListItem[];
+  branches: Branch[];
+  userBranches: { userId: number; branchId: number }[];
   nextId: number;
   nextInteractionId: number;
   nextSchoolId: number;
@@ -53,6 +55,7 @@ type MemoryStore = {
   nextSessionId: number;
   nextCallListId: number;
   nextCallListItemId: number;
+  nextBranchId: number;
 };
 
 type UserRecord = User & { passwordHash: string };
@@ -61,6 +64,7 @@ type SessionRecord = {
   userId: number;
   tokenHash: string;
   expiresAt: string;
+  currentBranchId: number | null;
 };
 
 const getMemoryStore = (): MemoryStore => {
@@ -78,13 +82,16 @@ const getMemoryStore = (): MemoryStore => {
       sessions: [],
       callLists: [],
       callListItems: [],
+      branches: [],
+      userBranches: [],
       nextId: 1,
       nextInteractionId: 1,
       nextSchoolId: 1,
       nextUserId: 1,
       nextSessionId: 1,
       nextCallListId: 1,
-      nextCallListItemId: 1
+      nextCallListItemId: 1,
+      nextBranchId: 1,
     };
   }
 
@@ -95,6 +102,9 @@ const getMemoryStore = (): MemoryStore => {
   if (!store.deletedLeads) store.deletedLeads = [];
   if (!store.nextCallListId) store.nextCallListId = 1;
   if (!store.nextCallListItemId) store.nextCallListItemId = 1;
+  if (!store.branches) store.branches = [];
+  if (!store.userBranches) store.userBranches = [];
+  if (!store.nextBranchId) store.nextBranchId = 1;
 
   return globalRef.__leadStore;
 };
@@ -180,10 +190,13 @@ const ensureTable = async () => {
     );
   `);
 
+  // Ensure code column exists
+  await pool.query(`ALTER TABLE branches ADD COLUMN IF NOT EXISTS code TEXT;`);
+
   // Create default branch if none exists
   await pool.query(`
-    INSERT INTO branches (code, name)
-    SELECT 'main_branch', 'Main Branch'
+    INSERT INTO branches (name, code)
+    SELECT 'Main Branch', 'MAIN'
     WHERE NOT EXISTS (SELECT 1 FROM branches WHERE name = 'Main Branch');
   `);
   
@@ -597,7 +610,7 @@ export const getStorageMode = (): StorageMode =>
 
 export const listBranches = async (): Promise<Branch[]> => {
   if (!hasPostgres()) {
-    return [];
+    return [...getMemoryStore().branches];
   }
   
   await ensureTable();
@@ -664,70 +677,88 @@ export const getBranchByCode = async (code: string): Promise<Branch | null> => {
   };
 };
 
-export const getOrCreateBranchByName = async (name: string): Promise<Branch> => {
-  if (!hasPostgres()) {
-    throw new Error("Cannot create branch without database");
-  }
-  
+export const createBranch = async (input: { name: string; code?: string }): Promise<Branch> => {
+  if (!hasPostgres()) throw new Error("Database not configured");
   await ensureTable();
   const pool = getPool();
   if (!pool) throw new Error("Database not configured");
-  
-  // Try to find existing branch
-  const existing = await pool.query(
-    `SELECT id, code, name, created_at FROM branches WHERE name = $1`,
-    [name]
-  );
-  
-  if (existing.rows.length > 0) {
-    const row = existing.rows[0];
-    return {
-      id: row.id,
-      code: row.code,
-      name: row.name,
-      createdAt: row.created_at ? new Date(row.created_at).toISOString() : ""
-    };
-  }
-  
-  // Create new branch
+  const code = input.code?.trim() || input.name.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10) || "BR";
   const result = await pool.query(
-    `INSERT INTO branches (name, code) VALUES ($1, $2) RETURNING id, code, name, created_at`,
-    [name, name.toLowerCase().replace(/\s+/g, "_")]
+    `INSERT INTO branches (name, code) VALUES ($1, $2)
+     ON CONFLICT (name) DO NOTHING
+     RETURNING id, code, name, created_at`,
+    [input.name.trim(), code]
   );
-  
+  if (result.rows.length === 0) throw new Error("Branch name already exists");
+  const row = result.rows[0];
+  return { id: row.id, code: row.code ?? "", name: row.name, createdAt: new Date(row.created_at).toISOString() };
+};
+
+/** Like createBranch but returns the existing row if the name already exists — safe for seeding. */
+export const upsertBranch = async (input: { name: string; code?: string }): Promise<{ branch: Branch; created: boolean }> => {
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    const existing = store.branches.find(b => b.name === input.name || (input.code && b.code === input.code));
+    if (existing) return { branch: existing, created: false };
+    const code = input.code?.trim() || input.name.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10) || "BR";
+    const branch: Branch = { id: store.nextBranchId++, code, name: input.name, createdAt: new Date().toISOString() };
+    store.branches.push(branch);
+    return { branch, created: true };
+  }
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) throw new Error("Database not configured");
+  const code = input.code?.trim() || input.name.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10) || "BR";
+  const result = await pool.query(
+    `INSERT INTO branches (name, code) VALUES ($1, $2)
+     ON CONFLICT (name) DO UPDATE SET code = COALESCE(EXCLUDED.code, branches.code)
+     RETURNING id, code, name, created_at, (xmax = 0) AS inserted`,
+    [input.name.trim(), code]
+  );
   const row = result.rows[0];
   return {
-    id: row.id,
-    code: row.code,
-    name: row.name,
-    createdAt: row.created_at ? new Date(row.created_at).toISOString() : ""
+    branch: { id: row.id, code: row.code ?? "", name: row.name, createdAt: new Date(row.created_at).toISOString() },
+    created: row.inserted === true,
   };
 };
 
-export const createBranch = async (name: string, code?: string): Promise<Branch> => {
-  if (!hasPostgres()) {
-    throw new Error("Cannot create branch without database");
-  }
-
+export const updateBranch = async (id: number, input: { name: string; code?: string }): Promise<Branch | null> => {
+  if (!hasPostgres()) return null;
   await ensureTable();
   const pool = getPool();
-  if (!pool) throw new Error("Database not configured");
-
-  // Generate code from name if not provided
-  const branchCode = code || name.toLowerCase().replace(/[^a-z0-9]/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "");
-
+  if (!pool) return null;
+  const code = input.code?.trim() || input.name.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10);
   const result = await pool.query(
-    `INSERT INTO branches (name, code) VALUES ($1, $2) RETURNING id, code, name, created_at`,
-    [name, branchCode]
+    `UPDATE branches SET name = $1, code = $2 WHERE id = $3 RETURNING id, code, name, created_at`,
+    [input.name.trim(), code, id]
   );
-
+  if (result.rows.length === 0) return null;
   const row = result.rows[0];
-  return {
-    id: row.id,
-    code: row.code,
-    name: row.name,
-    createdAt: row.created_at ? new Date(row.created_at).toISOString() : ""
-  };
+  return { id: row.id, code: row.code ?? "", name: row.name, createdAt: new Date(row.created_at).toISOString() };
+};
+
+export const deleteBranch = async (id: number): Promise<boolean> => {
+  if (!hasPostgres()) return false;
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) return false;
+  const result = await pool.query(`DELETE FROM branches WHERE id = $1 RETURNING id`, [id]);
+  return result.rows.length > 0;
+};
+
+export const getBranchStats = async (id: number): Promise<{ userCount: number; leadCount: number }> => {
+  if (!hasPostgres()) return { userCount: 0, leadCount: 0 };
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) return { userCount: 0, leadCount: 0 };
+  const result = await pool.query(
+    `SELECT
+       (SELECT COUNT(*) FROM user_branches WHERE branch_id = $1)::int AS user_count,
+       (SELECT COUNT(*) FROM leads WHERE branch_id = $1)::int AS lead_count`,
+    [id]
+  );
+  const row = result.rows[0];
+  return { userCount: Number(row.user_count), leadCount: Number(row.lead_count) };
 };
 
 export const getUserBranches = async (userId: number): Promise<Branch[]> => {
@@ -2726,6 +2757,7 @@ type UserFilters = {
   role?: UserRole;
   createdFrom?: string;
   createdTo?: string;
+  branchId?: number;
 };
 
 export const listUsers = async (filters: UserFilters = {}): Promise<User[]> => {
@@ -2733,20 +2765,13 @@ export const listUsers = async (filters: UserFilters = {}): Promise<User[]> => {
     const { name, role, createdFrom, createdTo } = filters;
     const fromDate = createdFrom ? new Date(createdFrom) : null;
     const toDate = createdTo ? new Date(createdTo) : null;
+    // Memory store has no branch filtering; return all matching
     return getMemoryStore().users
       .filter((user) => {
-        if (name && !user.name.toLowerCase().includes(name.toLowerCase())) {
-          return false;
-        }
-        if (role && user.role !== role) {
-          return false;
-        }
-        if (fromDate && new Date(user.createdAt) < fromDate) {
-          return false;
-        }
-        if (toDate && new Date(user.createdAt) > toDate) {
-          return false;
-        }
+        if (name && !user.name.toLowerCase().includes(name.toLowerCase())) return false;
+        if (role && user.role !== role) return false;
+        if (fromDate && new Date(user.createdAt) < fromDate) return false;
+        if (toDate && new Date(user.createdAt) > toDate) return false;
         return true;
       })
       .map(({ passwordHash, ...user }) => user);
@@ -2754,47 +2779,58 @@ export const listUsers = async (filters: UserFilters = {}): Promise<User[]> => {
 
   await ensureTable();
   const pool = getPool();
-  if (!pool) {
-    return [];
-  }
+  if (!pool) return [];
 
   const conditions: string[] = [];
-  const values: Array<string | UserRole> = [];
+  const values: Array<string | number | UserRole> = [];
 
+  if (filters.branchId) {
+    values.push(filters.branchId);
+    conditions.push(`u.id IN (SELECT user_id FROM user_branches WHERE branch_id = $${values.length})`);
+  }
   if (filters.name) {
     values.push(`%${filters.name}%`);
-    conditions.push(`name ILIKE $${values.length}`);
+    conditions.push(`u.name ILIKE $${values.length}`);
   }
   if (filters.role) {
     values.push(filters.role);
-    conditions.push(`role = $${values.length}`);
+    conditions.push(`u.role = $${values.length}`);
   }
   if (filters.createdFrom) {
     values.push(filters.createdFrom);
-    conditions.push(`created_at >= $${values.length}`);
+    conditions.push(`u.created_at >= $${values.length}`);
   }
   if (filters.createdTo) {
     values.push(filters.createdTo);
-    conditions.push(`created_at <= $${values.length}`);
+    conditions.push(`u.created_at <= $${values.length}`);
   }
 
-  const whereClause = conditions.length
-    ? `WHERE ${conditions.join(" AND ")}`
-    : "";
+  const whereClause = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
 
   const result = await pool.query(
-    `
-    SELECT *
-    FROM users
-    ${whereClause}
-    ORDER BY id ASC;
-  `,
+    `SELECT u.* FROM users u ${whereClause} ORDER BY u.id ASC;`,
     values
   );
   return result.rows.map((row: any) => {
     const { passwordHash, ...user } = mapUserRow(row);
     return user;
   });
+};
+
+export const addUserToBranch = async (userId: number, branchId: number): Promise<void> => {
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    const exists = store.userBranches.some(ub => ub.userId === userId && ub.branchId === branchId);
+    if (!exists) store.userBranches.push({ userId, branchId });
+    return;
+  }
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) return;
+  await pool.query(
+    `INSERT INTO user_branches (user_id, branch_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+    [userId, branchId]
+  );
 };
 
 export const getUserByEmail = async (
@@ -2971,7 +3007,8 @@ export const createSession = async (input: {
       id: store.nextSessionId++,
       userId: input.userId,
       tokenHash: input.tokenHash,
-      expiresAt: input.expiresAt
+      expiresAt: input.expiresAt,
+      currentBranchId: null,
     };
     store.sessions.push(record);
     return record;
@@ -2996,21 +3033,20 @@ export const getSessionUser = async (
 ): Promise<User | null> => {
   if (!hasPostgres()) {
     const store = getMemoryStore();
-    const session = store.sessions.find(
-      (item) => item.tokenHash === tokenHash
-    );
-    if (!session) {
-      return null;
-    }
-    if (new Date(session.expiresAt) <= new Date()) {
-      return null;
-    }
+    const session = store.sessions.find((item) => item.tokenHash === tokenHash);
+    if (!session) return null;
+    if (new Date(session.expiresAt) <= new Date()) return null;
     const user = store.users.find((item) => item.id === session.userId);
-    if (!user) {
-      return null;
-    }
+    if (!user) return null;
     const { passwordHash, ...safeUser } = user;
-    return safeUser;
+    const currentBranch = session.currentBranchId != null
+      ? (store.branches.find(b => b.id === session.currentBranchId) ?? null)
+      : null;
+    const accessibleBranches = store.userBranches
+      .filter(ub => ub.userId === user.id)
+      .map(ub => store.branches.find(b => b.id === ub.branchId))
+      .filter((b): b is Branch => b != null);
+    return { ...safeUser, currentBranch, accessibleBranches };
   }
 
   await ensureTable();
@@ -3068,6 +3104,9 @@ export const updateSessionBranch = async (
   branchId: number | null
 ) => {
   if (!hasPostgres()) {
+    const store = getMemoryStore();
+    const session = store.sessions.find(s => s.tokenHash === tokenHash);
+    if (session) session.currentBranchId = branchId;
     return;
   }
 
@@ -3114,25 +3153,22 @@ export type UserLeadStats = {
   totalLeads: number;
 };
 
-export const getUserLeadStats = async (): Promise<UserLeadStats[]> => {
+export const getUserLeadStats = async (branchId?: number | null): Promise<UserLeadStats[]> => {
   if (!hasPostgres()) {
     const store = getMemoryStore();
     const statsMap = new Map<number, UserLeadStats>();
 
-    for (const lead of store.leads) {
+    const leads = branchId != null
+      ? store.leads.filter(l => l.branchId === branchId)
+      : store.leads;
+
+    for (const lead of leads) {
       if (!lead.assignedUserId) continue;
       const user = store.users.find((u) => u.id === lead.assignedUserId);
       if (!user) continue;
 
       if (!statsMap.has(user.id)) {
-        statsMap.set(user.id, {
-          name: user.name,
-          new: 0,
-          inProgress: 0,
-          closed: 0,
-          admitted: 0,
-          totalLeads: 0
-        });
+        statsMap.set(user.id, { name: user.name, new: 0, inProgress: 0, closed: 0, admitted: 0, totalLeads: 0 });
       }
 
       const stats = statsMap.get(user.id)!;
@@ -3148,23 +3184,27 @@ export const getUserLeadStats = async (): Promise<UserLeadStats[]> => {
 
   await ensureTable();
   const pool = getPool();
-  if (!pool) {
-    return [];
-  }
+  if (!pool) return [];
+
+  const values: (number)[] = [];
+  const branchClause = branchId != null
+    ? (values.push(branchId), `AND leads.branch_id = $${values.length}`)
+    : "";
 
   const result = await pool.query(`
-    SELECT 
+    SELECT
       users.name,
       COUNT(*) FILTER (WHERE status = 'new') AS "new",
       COUNT(*) FILTER (WHERE status = 'in progress') AS "inProgress",
       COUNT(*) FILTER (WHERE status = 'closed') AS "closed",
       COUNT(*) FILTER (WHERE status = 'admitted') AS "admitted",
       COUNT(*) AS "totalLeads"
-    FROM leads, users
-    WHERE users.id = leads.assigned_user_id
-    GROUP BY assigned_user_id, users.name
+    FROM leads
+    JOIN users ON users.id = leads.assigned_user_id
+    WHERE leads.assigned_user_id IS NOT NULL ${branchClause}
+    GROUP BY leads.assigned_user_id, users.name
     ORDER BY users.name;
-  `);
+  `, values);
 
   return result.rows.map((row) => ({
     name: row.name as string,
@@ -3578,6 +3618,202 @@ export const getNextCallListItem = async (
     [callListId, currentSequence]
   );
   return result.rows.length > 0 ? mapCallListItemRow(result.rows[0]) : null;
+};
+
+// ============================================================
+// Dashboard Stats
+// ============================================================
+
+export type DashboardStats = {
+  stats: {
+    totalLeads: number;
+    admittedToday: number;
+    pendingFollowups: number;
+    overdueFollowups: number;
+    inProgressLeads: number;
+  };
+  funnel: Array<{ label: string; value: number }>;
+  priority: { high: number; medium: number; low: number; total: number };
+  leaderboard: Array<{ name: string; leads: number; calls: number; admissions: number }>;
+};
+
+export const getDashboardStats = async (branchId?: number | null): Promise<DashboardStats> => {
+  const today = new Date().toISOString().slice(0, 10);
+  const in3days = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
+
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    const leads = branchId ? store.leads.filter((l) => l.branchId === branchId) : store.leads;
+
+    const admittedToday = leads.filter(
+      (l) => l.status === "admitted" && l.updatedAt?.slice(0, 10) === today
+    ).length;
+    const pendingFollowups = leads.filter(
+      (l) =>
+        l.followupDate &&
+        l.followupDate <= today &&
+        l.status !== "admitted" &&
+        l.status !== "closed"
+    ).length;
+    const overdueFollowups = leads.filter(
+      (l) =>
+        l.followupDate &&
+        l.followupDate < today &&
+        l.status !== "admitted" &&
+        l.status !== "closed"
+    ).length;
+
+    const statusLabels: Record<string, string> = {
+      new: "New",
+      "in progress": "In Progress",
+      closed: "Closed",
+      admitted: "Admitted",
+    };
+    const funnel = (["new", "in progress", "closed", "admitted"] as LeadStatus[]).map((s) => ({
+      label: statusLabels[s],
+      value: leads.filter((l) => l.status === s).length,
+    }));
+
+    const high = leads.filter(
+      (l) => l.followupDate && l.followupDate <= today && l.status !== "admitted" && l.status !== "closed"
+    ).length;
+    const medium = leads.filter(
+      (l) =>
+        l.followupDate &&
+        l.followupDate > today &&
+        l.followupDate <= in3days &&
+        l.status !== "admitted" &&
+        l.status !== "closed"
+    ).length;
+    const low = Math.max(0, leads.length - high - medium);
+
+    const todayInteractions = store.interactions.filter((i) => i.createdAt?.slice(0, 10) === today);
+    const userMap = new Map<number, { name: string; leads: Set<number>; calls: Set<number>; admissions: number }>();
+    for (const lead of leads) {
+      if (!lead.assignedUserId) continue;
+      const user = store.users.find((u) => u.id === lead.assignedUserId);
+      if (!user) continue;
+      if (!userMap.has(user.id)) userMap.set(user.id, { name: user.name, leads: new Set(), calls: new Set(), admissions: 0 });
+      const entry = userMap.get(user.id)!;
+      entry.leads.add(lead.id);
+      if (lead.status === "admitted" && lead.updatedAt?.slice(0, 10) === today) entry.admissions++;
+    }
+    for (const i of todayInteractions) {
+      if (!i.userId) continue;
+      userMap.get(i.userId)?.calls.add(i.leadId);
+    }
+    const leaderboard = Array.from(userMap.values())
+      .map((e) => ({ name: e.name, leads: e.leads.size, calls: e.calls.size, admissions: e.admissions }))
+      .sort((a, b) => b.admissions - a.admissions || b.calls - a.calls)
+      .slice(0, 10);
+
+    return {
+      stats: {
+        totalLeads: leads.length,
+        admittedToday,
+        pendingFollowups,
+        overdueFollowups,
+        inProgressLeads: leads.filter((l) => l.status === "in progress").length,
+      },
+      funnel,
+      priority: { high, medium, low, total: leads.length },
+      leaderboard,
+    };
+  }
+
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) {
+    return {
+      stats: { totalLeads: 0, admittedToday: 0, pendingFollowups: 0, overdueFollowups: 0, inProgressLeads: 0 },
+      funnel: [],
+      priority: { high: 0, medium: 0, low: 0, total: 0 },
+      leaderboard: [],
+    };
+  }
+
+  const params: (number | string)[] = [];
+  const branchClause = branchId ? `AND branch_id = $${(params.push(branchId), params.length)}` : "";
+
+  const statsResult = await pool.query(
+    `SELECT
+       COUNT(*)                                                                                              AS total_leads,
+       COUNT(*) FILTER (WHERE status = 'admitted' AND DATE(updated_at) = CURRENT_DATE)                      AS admitted_today,
+       COUNT(*) FILTER (WHERE followup_date IS NOT NULL AND followup_date::date <= CURRENT_DATE
+                         AND status NOT IN ('admitted','closed'))                                            AS pending_followups,
+       COUNT(*) FILTER (WHERE followup_date IS NOT NULL AND followup_date::date < CURRENT_DATE
+                         AND status NOT IN ('admitted','closed'))                                            AS overdue_followups,
+       COUNT(*) FILTER (WHERE status = 'in progress')                                                       AS in_progress_leads,
+       COUNT(*) FILTER (WHERE followup_date IS NOT NULL AND followup_date::date <= CURRENT_DATE
+                         AND status NOT IN ('admitted','closed'))                                            AS priority_high,
+       COUNT(*) FILTER (WHERE followup_date IS NOT NULL AND followup_date::date > CURRENT_DATE
+                         AND followup_date::date <= CURRENT_DATE + INTERVAL '3 days'
+                         AND status NOT IN ('admitted','closed'))                                            AS priority_medium
+     FROM leads WHERE 1=1 ${branchClause}`,
+    params
+  );
+
+  const p2: (number | string)[] = branchId ? [branchId] : [];
+  const b2 = branchId ? `AND branch_id = $1` : "";
+
+  const funnelResult = await pool.query(
+    `SELECT status, COUNT(*) AS count
+     FROM leads WHERE 1=1 ${b2}
+     GROUP BY status
+     ORDER BY CASE status WHEN 'new' THEN 1 WHEN 'in progress' THEN 2 WHEN 'closed' THEN 3 WHEN 'admitted' THEN 4 ELSE 5 END`,
+    p2
+  );
+
+  const lb: (number | string)[] = branchId ? [branchId] : [];
+  const lbBranch = branchId ? `AND l.branch_id = $1` : "";
+
+  const leaderboardResult = await pool.query(
+    `SELECT u.name,
+            COUNT(DISTINCT l.id)                                                                           AS total_leads,
+            COUNT(DISTINCT i.lead_id) FILTER (WHERE DATE(i.created_at) = CURRENT_DATE)                    AS calls_today,
+            COUNT(DISTINCT l.id) FILTER (WHERE l.status = 'admitted' AND DATE(l.updated_at) = CURRENT_DATE) AS admitted_today
+     FROM users u
+     JOIN leads l ON l.assigned_user_id = u.id ${lbBranch}
+     LEFT JOIN interactions i ON i.lead_id = l.id AND i.user_id = u.id
+     WHERE u.role = 'staff'
+     GROUP BY u.id, u.name
+     ORDER BY admitted_today DESC, calls_today DESC
+     LIMIT 10`,
+    lb
+  );
+
+  const row = statsResult.rows[0];
+  const totalLeads = Number(row.total_leads);
+  const high = Number(row.priority_high);
+  const medium = Number(row.priority_medium);
+
+  const statusLabels: Record<string, string> = {
+    new: "New",
+    "in progress": "In Progress",
+    closed: "Closed",
+    admitted: "Admitted",
+  };
+
+  return {
+    stats: {
+      totalLeads,
+      admittedToday: Number(row.admitted_today),
+      pendingFollowups: Number(row.pending_followups),
+      overdueFollowups: Number(row.overdue_followups),
+      inProgressLeads: Number(row.in_progress_leads),
+    },
+    funnel: funnelResult.rows.map((r: Record<string, unknown>) => ({
+      label: statusLabels[r.status as string] ?? String(r.status),
+      value: Number(r.count),
+    })),
+    priority: { high, medium, low: Math.max(0, totalLeads - high - medium), total: totalLeads },
+    leaderboard: leaderboardResult.rows.map((r: Record<string, unknown>) => ({
+      name: r.name as string,
+      leads: Number(r.total_leads),
+      calls: Number(r.calls_today),
+      admissions: Number(r.admitted_today),
+    })),
+  };
 };
 
 export const clearCallListItems = async (callListId: number): Promise<boolean> => {

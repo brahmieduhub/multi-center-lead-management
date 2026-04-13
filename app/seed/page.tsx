@@ -2,180 +2,176 @@
 
 import { useState } from "react";
 
+const CREDENTIALS = [
+  { role: "super_admin",   email: "superadmin@test.com",      password: "admin123",  branch: "All branches" },
+  { role: "branch_admin",  email: "admin.suncity@test.com",   password: "admin123",  branch: "Suncity" },
+  { role: "branch_admin",  email: "admin.shaikpet@test.com",  password: "admin123",  branch: "Shaikpet" },
+  { role: "branch_admin",  email: "admin.madhapur@test.com",  password: "admin123",  branch: "Madhapur" },
+  { role: "staff",         email: "staff1.suncity@test.com",  password: "staff123",  branch: "Suncity" },
+  { role: "staff",         email: "staff2.suncity@test.com",  password: "staff123",  branch: "Suncity" },
+  { role: "staff",         email: "staff1.shaikpet@test.com", password: "staff123",  branch: "Shaikpet" },
+  { role: "staff",         email: "staff2.shaikpet@test.com", password: "staff123",  branch: "Shaikpet" },
+  { role: "staff",         email: "staff1.madhapur@test.com", password: "staff123",  branch: "Madhapur" },
+  { role: "staff",         email: "staff2.madhapur@test.com", password: "staff123",  branch: "Madhapur" },
+];
+
+const ROLE_COLORS: Record<string, string> = {
+  super_admin:  "#7c3aed",
+  branch_admin: "#0369a1",
+  staff:        "#15803d",
+};
+
+const ROLE_BG: Record<string, string> = {
+  super_admin:  "#f5f3ff",
+  branch_admin: "#e0f2fe",
+  staff:        "#dcfce7",
+};
+
 export default function SeedPage() {
-  const [status, setStatus] = useState<string>("");
+  const [status, setStatus]   = useState<string>("");
+  const [log, setLog]         = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
 
   const runMigration = async () => {
-    if (!confirm("This will run the branch migration. Continue?")) {
-      return;
-    }
-
+    if (!confirm("Run the branch migration (one-time setup)?")) return;
     setLoading(true);
-    setStatus("Running branch migration...");
-
+    setStatus("Running branch migration…");
+    setLog([]);
     try {
-      const response = await fetch("/api/seed/migrate-branches", { method: "POST" });
-      const result = await response.json();
-      
-      if (response.ok) {
-        setStatus(result.message || "✅ Migration completed!");
-      } else {
-        setStatus(`❌ Error: ${result.error || "Unknown error"}\n${result.detail || ""}`);
-      }
+      const res    = await fetch("/api/seed/migrate-branches", { method: "POST" });
+      const result = await res.json();
+      setStatus(res.ok ? "✅ Migration completed!" : `❌ ${result.error || "Unknown error"}`);
+      if (result.results) setLog(result.results);
     } catch (err: any) {
-      setStatus(`❌ Error: ${err.message}`);
+      setStatus(`❌ ${err.message}`);
     } finally {
       setLoading(false);
     }
   };
 
   const seedData = async () => {
+    if (!confirm("This will create sample users, schools and leads. Continue?")) return;
     setLoading(true);
-    setStatus("Starting...");
-
+    setStatus("Seeding…");
+    setLog([]);
     try {
-      const response = await fetch("/api/seed", { method: "POST" });
-      const result = await response.json();
-      
-      if (response.ok) {
-        setStatus(`✅ Success! Created:\n${JSON.stringify(result, null, 2)}`);
+      const res    = await fetch("/api/seed", { method: "POST" });
+      const result = await res.json();
+      if (res.ok) {
+        setStatus(result.message ?? "✅ Done");
+        setLog(result.log ?? []);
       } else {
-        setStatus(`❌ Error: ${result.error || "Unknown error"}`);
+        setStatus(`❌ ${result.error || "Unknown error"}`);
       }
     } catch (err: any) {
-      setStatus(`❌ Error: ${err.message}`);
+      setStatus(`❌ ${err.message}`);
     } finally {
       setLoading(false);
     }
   };
 
   const clearData = async () => {
-    if (!confirm("This will delete ALL leads, interactions, schools, and users. Are you sure?")) {
-      return;
-    }
-    
+    if (!confirm("Delete ALL leads, interactions, schools, users and branches?")) return;
     setLoading(true);
-    setStatus("Clearing data...");
-
+    setStatus("Clearing…");
+    setLog([]);
     try {
-      const response = await fetch("/api/seed/clear", { method: "POST" });
-      const result = await response.json();
-      
-      if (response.ok) {
-        setStatus("✅ All data cleared");
-      } else {
-        setStatus(`❌ Error: ${result.error || "Unknown error"}`);
-      }
+      const res = await fetch("/api/seed/clear", { method: "POST" });
+      const result = await res.json();
+      setStatus(res.ok ? "✅ All data cleared" : `❌ ${result.error || "Unknown error"}`);
     } catch (err: any) {
-      setStatus(`❌ Error: ${err.message}`);
+      setStatus(`❌ ${err.message}`);
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div style={{ padding: "2rem", maxWidth: "800px", margin: "0 auto" }}>
-      <h1>Database Management</h1>
-      <p style={{ color: "#666", marginBottom: "2rem" }}>
-        Run migrations and manage development data.
+    <div style={{ maxWidth: 860, margin: "0 auto", padding: "2rem", fontFamily: "system-ui, sans-serif" }}>
+      <h1 style={{ marginBottom: 4 }}>Database Management</h1>
+      <p style={{ color: "#6b7280", marginBottom: "2rem" }}>
+        Run migrations and seed development data.
       </p>
 
-      <div style={{ marginBottom: "2rem", padding: "1.5rem", background: "#fff3cd", borderRadius: "8px", border: "2px solid #ffc107" }}>
-        <h2 style={{ marginTop: 0, color: "#856404" }}>⚠️ Run Branch Migration First</h2>
-        <p style={{ color: "#856404", marginBottom: "1rem" }}>
-          <strong>IMPORTANT:</strong> Click this button to add multi-branch support to your database.
-          This is a one-time migration that updates your database schema.
+      {/* Migration warning */}
+      <div style={{ marginBottom: "1.5rem", padding: "1.25rem", background: "#fffbeb", borderRadius: 10, border: "1.5px solid #fbbf24" }}>
+        <h3 style={{ marginTop: 0, color: "#92400e" }}>⚠️ Step 1 — Run Branch Migration</h3>
+        <p style={{ color: "#92400e", marginBottom: "1rem", fontSize: 14 }}>
+          One-time setup: adds multi-branch support to your database schema.
         </p>
-        <button
-          onClick={runMigration}
-          disabled={loading}
-          style={{
-            padding: "1rem 2rem",
-            fontSize: "1rem",
-            fontWeight: "bold",
-            background: loading ? "#ccc" : "#ffc107",
-            color: "#000",
-            border: "none",
-            borderRadius: "4px",
-            cursor: loading ? "not-allowed" : "pointer"
-          }}
-        >
-          {loading ? "Running..." : "🔧 Run Branch Migration"}
+        <button onClick={runMigration} disabled={loading}
+          style={{ padding: "0.75rem 1.5rem", fontWeight: 700, background: loading ? "#d1d5db" : "#fbbf24", border: "none", borderRadius: 6, cursor: loading ? "not-allowed" : "pointer" }}>
+          {loading ? "Running…" : "🔧 Run Branch Migration"}
         </button>
       </div>
 
-      <div style={{ marginBottom: "2rem" }}>
-        <h3>Development Tools</h3>
-        <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap" }}>
-          <button
-            onClick={seedData}
-            disabled={loading}
-            style={{
-              padding: "1rem 2rem",
-              fontSize: "1rem",
-              background: loading ? "#ccc" : "#0070f3",
-              color: "white",
-              border: "none",
-              borderRadius: "4px",
-              cursor: loading ? "not-allowed" : "pointer"
-            }}
-          >
-            {loading ? "Working..." : "Create Sample Data"}
-          </button>
-
-          <button
-            onClick={clearData}
-            disabled={loading}
-            style={{
-              padding: "1rem 2rem",
-              fontSize: "1rem",
-              background: loading ? "#ccc" : "#dc3545",
-              color: "white",
-              border: "none",
-              borderRadius: "4px",
-              cursor: loading ? "not-allowed" : "pointer"
-            }}
-          >
-            Clear All Data
-          </button>
-        </div>
+      {/* Action buttons */}
+      <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap", marginBottom: "1.5rem" }}>
+        <button onClick={seedData} disabled={loading}
+          style={{ padding: "0.75rem 1.5rem", fontWeight: 600, background: loading ? "#d1d5db" : "#2563eb", color: "white", border: "none", borderRadius: 6, cursor: loading ? "not-allowed" : "pointer" }}>
+          {loading ? "Working…" : "🌱 Create Sample Data"}
+        </button>
+        <button onClick={clearData} disabled={loading}
+          style={{ padding: "0.75rem 1.5rem", fontWeight: 600, background: loading ? "#d1d5db" : "#ef4444", color: "white", border: "none", borderRadius: 6, cursor: loading ? "not-allowed" : "pointer" }}>
+          🗑 Clear All Data
+        </button>
       </div>
 
-      {status && (
-        <pre
-          style={{
-            background: "#f5f5f5",
-            padding: "1rem",
-            borderRadius: "4px",
-            overflow: "auto",
-            whiteSpace: "pre-wrap"
-          }}
-        >
-          {status}
-        </pre>
+      {/* Status + log */}
+      {(status || log.length > 0) && (
+        <div style={{ marginBottom: "1.5rem", padding: "1rem", background: "#f8fafc", borderRadius: 8, border: "1px solid #e2e8f0" }}>
+          {status && <div style={{ fontWeight: 600, marginBottom: log.length ? 8 : 0 }}>{status}</div>}
+          {log.length > 0 && (
+            <ul style={{ margin: 0, paddingLeft: "1.25rem", fontSize: 13, color: "#374151", lineHeight: 1.8 }}>
+              {log.map((line, i) => <li key={i}>{line}</li>)}
+            </ul>
+          )}
+        </div>
       )}
 
-      <div style={{ marginTop: "2rem", padding: "1.5rem", background: "#e7f3ff", borderRadius: "8px" }}>
-        <h3 style={{ marginTop: 0 }}>ℹ️ What the Migration Does:</h3>
-        <ul style={{ lineHeight: "1.8" }}>
-          <li>Creates <code>branches</code> table with 3 default branches: Suncity, Shaikpet, Madhapur</li>
-          <li>Creates <code>user_branches</code> table for managing user access to branches</li>
-          <li>Adds <code>branch_id</code> to leads, schools, and call_lists tables</li>
-          <li>Adds <code>current_branch_id</code> to user_sessions for tracking active branch</li>
-          <li>Updates all existing users from 'admin' role to 'branch_admin'</li>
-          <li>Assigns all existing users to Suncity branch by default</li>
-          <li>Sets Suncity as the default branch for all existing data</li>
-        </ul>
+      {/* Credentials table */}
+      <div style={{ background: "#fff", borderRadius: 12, border: "1px solid #e5e7eb", overflow: "hidden", marginBottom: "1.5rem" }}>
+        <div style={{ padding: "1rem 1.25rem", borderBottom: "1px solid #e5e7eb", fontWeight: 700, fontSize: 15 }}>
+          Sample Login Credentials
+        </div>
+        <table style={{ width: "100%", fontSize: 13, borderCollapse: "collapse" }}>
+          <thead>
+            <tr style={{ background: "#f8fafc" }}>
+              {["Role", "Email", "Password", "Branch"].map(h => (
+                <th key={h} style={{ textAlign: "left", padding: "10px 14px", fontWeight: 600, color: "#6b7280", borderBottom: "1px solid #e5e7eb" }}>{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {CREDENTIALS.map((c, i) => (
+              <tr key={i} style={{ borderBottom: "1px solid #f1f5f9" }}>
+                <td style={{ padding: "10px 14px" }}>
+                  <span style={{
+                    display: "inline-block", padding: "2px 8px", borderRadius: 999, fontSize: 11, fontWeight: 700,
+                    background: ROLE_BG[c.role], color: ROLE_COLORS[c.role]
+                  }}>
+                    {c.role}
+                  </span>
+                </td>
+                <td style={{ padding: "10px 14px", fontFamily: "monospace", color: "#1f2937" }}>{c.email}</td>
+                <td style={{ padding: "10px 14px", fontFamily: "monospace", color: "#6b7280" }}>{c.password}</td>
+                <td style={{ padding: "10px 14px", color: "#374151" }}>{c.branch}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
 
-      <div style={{ marginTop: "1rem", padding: "1.5rem", background: "#f8f9fa", borderRadius: "8px" }}>
-        <h3 style={{ marginTop: 0 }}>Sample Data Includes:</h3>
-        <ul>
-          <li><strong>Admin:</strong> admin@test.com / admin123</li>
-          <li><strong>Staff:</strong> staff1@test.com, staff2@test.com / password123</li>
-          <li><strong>Schools:</strong> 3 sample schools</li>
-          <li><strong>Leads:</strong> 20 sample leads with various statuses</li>
+      {/* What gets created */}
+      <div style={{ padding: "1.25rem", background: "#f0fdf4", borderRadius: 10, border: "1px solid #bbf7d0", fontSize: 14 }}>
+        <h3 style={{ marginTop: 0, color: "#166534" }}>What the seed creates</h3>
+        <ul style={{ lineHeight: 2, marginBottom: 0 }}>
+          <li><strong>3 branches</strong> — Suncity, Shaikpet, Madhapur</li>
+          <li><strong>1 super_admin</strong> — sees all branches, no branch restriction</li>
+          <li><strong>3 branch_admins</strong> — one per branch, scoped to their branch only</li>
+          <li><strong>6 staff (counsellors)</strong> — 2 per branch, scoped to their branch only</li>
+          <li><strong>9 schools</strong> — 3 per branch</li>
+          <li><strong>24 leads</strong> — 8 per branch, mix of statuses, some with overdue follow-ups</li>
         </ul>
       </div>
     </div>

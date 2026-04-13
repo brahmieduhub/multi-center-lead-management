@@ -9,6 +9,7 @@ export const GET = async () => {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const stats = await getUserLeadStats();
+  const branchId = user.currentBranch?.id ?? null;
+  const stats = await getUserLeadStats(branchId);
   return NextResponse.json({ data: stats });
 };
