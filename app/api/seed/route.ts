@@ -53,7 +53,7 @@ const LEADS: Record<string, { name: string; parentName: string; phone: string }[
 const STATUSES = ["new", "in progress", "in progress", "closed", "admitted"] as const;
 
 export const POST = async () => {
-  if (process.env.NODE_ENV === "production") {
+  if (process.env.VERCEL_ENV === "production") {
     return NextResponse.json({ error: "Seeding not allowed in production" }, { status: 403 });
   }
 
