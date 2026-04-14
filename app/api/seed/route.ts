@@ -76,85 +76,99 @@ export const POST = async () => {
     const branchMap: Record<string, number> = {};
 
     for (const b of BRANCHES) {
-      const { branch, created } = await upsertBranch({ name: b.name, code: b.code });
-      branchMap[b.code] = branch.id;
-      if (created) {
-        results.branches++;
-        log.push(`Created branch: ${b.name} (${b.code})`);
-      } else {
-        log.push(`Found existing branch: ${b.name} (${b.code})`);
+      try {
+        const { branch, created } = await upsertBranch({ name: b.name, code: b.code });
+        branchMap[b.code] = branch.id;
+        if (created) {
+          results.branches++;
+          log.push(`Created branch: ${b.name} (${b.code})`);
+        } else {
+          log.push(`Found existing branch: ${b.name} (${b.code})`);
+        }
+      } catch (e: any) {
+        console.error("Step 1 raw error:", e);
+        console.error("Step 1 error type:", typeof e);
+        console.error("Step 1 error keys:", Object.keys(e || {}));
+        const errMsg = e?.message || e?.toString?.() || JSON.stringify(e) || "Unknown error";
+        throw new Error(`Step 1 (branches) failed for ${b.name}: ${errMsg}`);
       }
     }
 
     // ── 2. Super admin (sees all branches, no branch assignment needed) ─────
-    const superAdmin = await createUser({
-      name: "Super Admin",
-      email: "superadmin@test.com",
-      passwordHash: createPasswordHash("admin123"),
-      role: "super_admin",
-    });
-    results.users++;
-    log.push(`Created super_admin: superadmin@test.com / admin123`);
+    let superAdmin;
+    try {
+      superAdmin = await createUser({
+        name: "Super Admin",
+        email: "superadmin@test.com",
+        passwordHash: createPasswordHash("admin123"),
+        role: "super_admin",
+      });
+      results.users++;
+      log.push(`Created super_admin: superadmin@test.com / admin123`);
+    } catch (e: any) {
+      throw new Error(`Step 2 (super admin) failed: ${e?.message}`);
+    }
 
     // ── 3. Branch admins + staff per branch ────────────────────────────────
     for (const b of BRANCHES) {
-      const branchId = branchMap[b.code];
-      if (!branchId) { log.push(`⚠️ Skipping ${b.code} — branch not found`); continue; }
+      try {
+        const branchId = branchMap[b.code];
+        if (!branchId) { log.push(`⚠️ Skipping ${b.code} — branch not found`); continue; }
 
-      const slug = b.code.toLowerCase();
+        const slug = b.code.toLowerCase();
 
-      // Branch admin
-      const branchAdmin = await createUser({
-        name: `${b.name} Admin`,
-        email: `admin.${slug}@test.com`,
-        passwordHash: createPasswordHash("admin123"),
-        role: "branch_admin",
-      });
-      await addUserToBranch(branchAdmin.id, branchId);
-      results.users++;
-      log.push(`Created branch_admin: admin.${slug}@test.com / admin123  →  ${b.name}`);
-
-      // 2 staff members
-      const staff: { id: number }[] = [];
-      for (let i = 1; i <= 2; i++) {
-        const s = await createUser({
-          name: `${b.name} Staff ${i}`,
-          email: `staff${i}.${slug}@test.com`,
-          passwordHash: createPasswordHash("staff123"),
-          role: "staff",
+        // Branch admin
+        const branchAdmin = await createUser({
+          name: `${b.name} Admin`,
+          email: `admin.${slug}@test.com`,
+          passwordHash: createPasswordHash("admin123"),
+          role: "branch_admin",
         });
-        await addUserToBranch(s.id, branchId);
-        staff.push(s);
+        await addUserToBranch(branchAdmin.id, branchId);
         results.users++;
-        log.push(`Created staff:        staff${i}.${slug}@test.com / staff123  →  ${b.name}`);
-      }
+        log.push(`Created branch_admin: admin.${slug}@test.com / admin123  →  ${b.name}`);
 
-      // Schools
-      const schoolIds: number[] = [];
-      for (const schoolName of SCHOOLS[b.code] ?? []) {
-        const school = await createSchool(schoolName, branchId);
-        schoolIds.push(school.id);
-        results.schools++;
-      }
+        // 2 staff members
+        const staff: { id: number }[] = [];
+        for (let i = 1; i <= 2; i++) {
+          const s = await createUser({
+            name: `${b.name} Staff ${i}`,
+            email: `staff${i}.${slug}@test.com`,
+            passwordHash: createPasswordHash("staff123"),
+            role: "staff",
+          });
+          await addUserToBranch(s.id, branchId);
+          staff.push(s);
+          results.users++;
+          log.push(`Created staff:        staff${i}.${slug}@test.com / staff123  →  ${b.name}`);
+        }
 
-      // Leads
-      const leadsForBranch = LEADS[b.code] ?? [];
-      for (let i = 0; i < leadsForBranch.length; i++) {
-        const lead = leadsForBranch[i];
-        const assignedUserId = i < 4 ? staff[0].id : i < 8 ? staff[1].id : null;
-        const followupDate = i % 3 === 0
-          ? new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10)   // 2 days overdue
-          : i % 3 === 1
-          ? new Date(Date.now() + 1 * 86400000).toISOString().slice(0, 10)   // tomorrow
-          : null;
+        // Schools
+        const schoolIds: number[] = [];
+        for (const schoolName of SCHOOLS[b.code] ?? []) {
+          const school = await createSchool(schoolName, branchId);
+          schoolIds.push(school.id);
+          results.schools++;
+        }
 
-        await createLead({
-          name: lead.name,
-          parentName: lead.parentName,
-          phone: lead.phone,
-          schoolId: schoolIds[i % schoolIds.length],
-          branchId,
-          status: STATUSES[i % STATUSES.length],
+        // Leads
+        const leadsForBranch = LEADS[b.code] ?? [];
+        for (let i = 0; i < leadsForBranch.length; i++) {
+          const lead = leadsForBranch[i];
+          const assignedUserId = i < 4 ? staff[0].id : i < 8 ? staff[1].id : null;
+          const followupDate = i % 3 === 0
+            ? new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10)   // 2 days overdue
+            : i % 3 === 1
+            ? new Date(Date.now() + 1 * 86400000).toISOString().slice(0, 10)   // tomorrow
+            : null;
+
+          await createLead({
+            name: lead.name,
+            parentName: lead.parentName,
+            phone: lead.phone,
+            schoolId: schoolIds[i % schoolIds.length],
+            branchId,
+            status: STATUSES[i % STATUSES.length],
           assignedUserId,
           assignedDate: assignedUserId ? new Date().toISOString().slice(0, 10) : undefined,
           followupDate: followupDate ?? undefined,
@@ -166,6 +180,9 @@ export const POST = async () => {
       }
 
       log.push(`Seeded ${leadsForBranch.length} leads for ${b.name}`);
+      } catch (e: any) {
+        throw new Error(`Step 3 (branch seeding) failed for ${b.name}: ${e?.message}`);
+      }
     }
 
     return NextResponse.json({
@@ -175,6 +192,12 @@ export const POST = async () => {
     });
   } catch (error: any) {
     console.error("Seed error:", error);
-    return NextResponse.json({ error: error.message || "Failed to seed data" }, { status: 500 });
+    console.error("Seed error stack:", error?.stack);
+    return NextResponse.json({
+      error: error?.message || "Failed to seed data",
+      stack: error?.stack,
+      name: error?.name,
+      code: error?.code
+    }, { status: 500 });
   }
 };

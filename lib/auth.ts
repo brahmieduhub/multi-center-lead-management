@@ -37,7 +37,7 @@ export const hashToken = (token: string) =>
   createHash("sha256").update(token).digest("hex");
 
 export const getCurrentUser = async (): Promise<User | null> => {
-  const cookieStore = cookies();
+  const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE)?.value;
   if (!token) {
     return null;
@@ -55,7 +55,7 @@ export const createSessionForUser = async (userId: number) => {
 };
 
 export const clearSession = async () => {
-  const cookieStore = cookies();
+  const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE)?.value;
   if (token) {
     await deleteSession(hashToken(token));
@@ -63,8 +63,8 @@ export const clearSession = async () => {
   cookieStore.set(SESSION_COOKIE, "", { path: "/", maxAge: 0 });
 };
 
-export const setSessionCookie = (token: string) => {
-  const cookieStore = cookies();
+export const setSessionCookie = async (token: string) => {
+  const cookieStore = await cookies();
   cookieStore.set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
@@ -93,14 +93,14 @@ export const switchBranch = async (branchId: number | null) => {
   
   // For super_admin, allow null (All Branches mode) or any branchId
   if (user.role === "super_admin") {
-    const cookieStore = cookies();
+    const cookieStore = await cookies();
     const token = cookieStore.get(SESSION_COOKIE)?.value;
     if (token) {
       await updateSessionBranch(hashToken(token), branchId);
     }
     return;
   }
-  
+
   // For non-super admins, verify they have access to the branch
   if (branchId !== null) {
     const hasAccess = await userHasAccessToBranch(user.id, branchId);
@@ -110,8 +110,8 @@ export const switchBranch = async (branchId: number | null) => {
   } else {
     throw new Error("Must select a branch");
   }
-  
-  const cookieStore = cookies();
+
+  const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE)?.value;
   if (token) {
     await updateSessionBranch(hashToken(token), branchId);

@@ -50,7 +50,7 @@ export const POST = async (request: Request) => {
     }
 
     const session = await createSessionForUser(user.id);
-    setSessionCookie(session.token);
+    await setSessionCookie(session.token);
 
     return NextResponse.json({ data: user });
   } catch (error: any) {
