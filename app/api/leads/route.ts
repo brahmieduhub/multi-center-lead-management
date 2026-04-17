@@ -30,8 +30,13 @@ export const GET = async (request: Request) => {
   const userBranches = await getUserBranches(user.id);
   const branchIds = userBranches.map(b => b.id);
 
+  console.log('[leads API] User:', user.id, user.name, 'Role:', user.role);
+  console.log('[leads API] User branches:', branchIds);
+  console.log('[leads API] Current branch:', user.currentBranch?.id);
+
   // If user has no branch access, return empty
   if (branchIds.length === 0) {
+    console.log('[leads API] No branch access, returning empty');
     return NextResponse.json({
       data: [],
       total: 0,
@@ -46,9 +51,14 @@ export const GET = async (request: Request) => {
 
   // If current branch is set and user has access to it, filter by it too
   const currentBranchId = user.currentBranch?.id;
+  console.log('[leads API] currentBranchId from user:', currentBranchId);
+  console.log('[leads API] All accessible branchIds:', branchIds);
+
   const effectiveBranchIds = currentBranchId && branchIds.includes(currentBranchId)
     ? [currentBranchId] // Show only current branch if selected
     : branchIds; // Otherwise show all accessible branches
+
+  console.log('[leads API] effectiveBranchIds:', effectiveBranchIds);
 
   const filters = isAdmin
     ? {
@@ -75,10 +85,14 @@ export const GET = async (request: Request) => {
         offset
       };
 
+  console.log('[leads API] Filters:', JSON.stringify(filters, null, 2));
+
   const [leads, total] = await Promise.all([
     listLeads(filters),
     countLeads(filters)
   ]);
+
+  console.log('[leads API] Results:', leads.length, 'of', total, 'total leads');
 
   return NextResponse.json({
     data: leads,

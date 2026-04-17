@@ -1,4 +1,4 @@
-import { Pool } from "@neondatabase/serverless";
+import { Pool } from "pg";
 import {
   getDefaultStatus,
   type Branch,
@@ -112,17 +112,14 @@ const getMemoryStore = (): MemoryStore => {
 const getDatabaseUrl = () => {
   // Check for POSTGRES_URL first (Supabase/Vercel standard)
   if (process.env.POSTGRES_URL) {
-    console.log('[getDatabaseUrl] Using POSTGRES_URL');
     return process.env.POSTGRES_URL;
   }
 
   // Fallback to standard DATABASE_URL
   if (process.env.DATABASE_URL) {
-    console.log('[getDatabaseUrl] Using DATABASE_URL');
     return process.env.DATABASE_URL;
   }
 
-  console.log('[getDatabaseUrl] No database URL found');
   return null;
 };
 
@@ -158,13 +155,25 @@ export const getDatabaseInfo = () => {
 
 export const getPool = (() => {
   let pool: Pool | null = null;
+  let lastUrl: string | null = null;
   return () => {
     const databaseUrl = getDatabaseUrl();
     if (!databaseUrl) {
       return null;
     }
-    if (!pool) {
-      pool = new Pool({ connectionString: databaseUrl });
+    // Recreate pool if URL changed
+    if (!pool || databaseUrl !== lastUrl) {
+      lastUrl = databaseUrl;
+      const isLocalhost = databaseUrl.includes('localhost') || databaseUrl.includes('127.0.0.1');
+      pool = new Pool({
+        connectionString: databaseUrl,
+        ssl: isLocalhost ? false : { rejectUnauthorized: false }
+      });
+      // Add error handler
+      pool.on('error', (err) => {
+        console.error('[PostgreSQL Pool Error]', err.message);
+      });
+      console.log('[getPool] Created new pool, SSL:', !isLocalhost);
     }
     return pool;
   };
@@ -177,21 +186,46 @@ const ensureTable = async () => {
 
   const pool = getPool();
   if (!pool) {
-    return;
+    throw new Error("ensureTable: getPool returned null");
   }
-  
-  // Create branches table first
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS branches (
-      id SERIAL PRIMARY KEY,
-      code TEXT NOT NULL UNIQUE,
-      name TEXT NOT NULL UNIQUE,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-  `);
 
-  // Ensure code column exists
-  await pool.query(`ALTER TABLE branches ADD COLUMN IF NOT EXISTS code TEXT;`);
+  try {
+    // Test connection first
+    console.log('[ensureTable] Testing connection...');
+    await pool.query('SELECT 1');
+    console.log('[ensureTable] Connection OK');
+  } catch (e: any) {
+    console.error('[ensureTable] Connection test FAILED');
+    // Handle ErrorEvent (has type property) vs regular Error
+    const isErrorEvent = e?.type === 'error';
+    const errMsg = isErrorEvent
+      ? `Connection error event - check if PostgreSQL is running on localhost:5432`
+      : (e?.message || e?.toString?.() || JSON.stringify(e) || 'Unknown error');
+    console.error('Error details:', errMsg);
+    throw new Error(`ensureTable connection test failed: ${errMsg}`);
+  }
+
+  try {
+    // Create branches table first
+    console.log('[ensureTable] Creating branches table...');
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS branches (
+        id SERIAL PRIMARY KEY,
+        code TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL UNIQUE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+    console.log('[ensureTable] Branches table OK');
+
+    // Ensure code column exists
+    console.log('[ensureTable] Adding code column...');
+    await pool.query(`ALTER TABLE branches ADD COLUMN IF NOT EXISTS code TEXT;`);
+    console.log('[ensureTable] Code column OK');
+  } catch (e: any) {
+    console.error('[ensureTable] SQL error:', e?.message);
+    throw new Error(`ensureTable SQL failed: ${e?.message}`);
+  }
 
   // Create default branch if none exists
   await pool.query(`
@@ -708,6 +742,16 @@ export const upsertBranch = async (input: { name: string; code?: string }): Prom
   await ensureTable();
   const pool = getPool();
   if (!pool) throw new Error("Database not configured");
+
+  // Test connection first
+  try {
+    console.log('[upsertBranch] Testing connection...');
+    await pool.query('SELECT 1');
+    console.log('[upsertBranch] Connection test OK');
+  } catch (connErr: any) {
+    console.error('[upsertBranch] Connection test FAILED:', connErr.message);
+    throw new Error(`Database connection failed: ${connErr.message}`);
+  }
   const code = input.code?.trim() || input.name.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10) || "BR";
   const result = await pool.query(
     `INSERT INTO branches (name, code) VALUES ($1, $2)
@@ -763,11 +807,32 @@ export const getBranchStats = async (id: number): Promise<{ userCount: number; l
 
 export const getUserBranches = async (userId: number): Promise<Branch[]> => {
   if (!hasPostgres()) return [];
-  
+
   await ensureTable();
   const pool = getPool();
   if (!pool) return [];
-  
+
+  // Check if user is super_admin
+  const userResult = await pool.query(
+    `SELECT role FROM users WHERE id = $1`,
+    [userId]
+  );
+  const isSuperAdmin = userResult.rows[0]?.role === 'super_admin';
+
+  if (isSuperAdmin) {
+    // Super admin sees ALL branches
+    const result = await pool.query(
+      `SELECT id, code, name, created_at FROM branches ORDER BY name`
+    );
+    return result.rows.map((row) => ({
+      id: row.id,
+      code: row.code,
+      name: row.name,
+      createdAt: row.created_at ? new Date(row.created_at).toISOString() : ""
+    }));
+  }
+
+  // Regular users only see assigned branches
   const result = await pool.query(
     `
     SELECT b.id, b.code, b.name, b.created_at
@@ -778,7 +843,7 @@ export const getUserBranches = async (userId: number): Promise<Branch[]> => {
     `,
     [userId]
   );
-  
+
   return result.rows.map((row) => ({
     id: row.id,
     code: row.code,
@@ -942,11 +1007,13 @@ export const getNextLeadForUser = async (
 };
 
 export const listLeads = async (filters: LeadFilters = {}): Promise<Lead[]> => {
+  console.log('[listLeads] Called with branchIds:', filters.branchIds);
+
   if (!hasPostgres()) {
     const store = getMemoryStore();
     const leadsWithCallLevel = store.leads.map((lead) => {
       const interactions = store.interactions.filter((i) => i.leadId === lead.id);
-      const lastInteraction = interactions.sort((a, b) => 
+      const lastInteraction = interactions.sort((a, b) =>
         b.createdAt.localeCompare(a.createdAt)
       )[0];
       return {
@@ -954,7 +1021,7 @@ export const listLeads = async (filters: LeadFilters = {}): Promise<Lead[]> => {
         lastCallLevel: lastInteraction?.callLevel ?? null
       };
     });
-    
+
     const filtered = leadsWithCallLevel.filter((lead) => {
       if (
         filters.assignedUserId !== undefined &&
@@ -1040,11 +1107,14 @@ export const listLeads = async (filters: LeadFilters = {}): Promise<Lead[]> => {
   const conditions: string[] = [];
   const values: Array<string | number> = [];
 
+  console.log('[listLeads] Building query with filters.branchIds:', filters.branchIds);
+
   // Filter by multiple branch IDs (user's accessible branches)
   if (filters.branchIds && filters.branchIds.length > 0) {
     const branchPlaceholders = filters.branchIds.map((_, i) => `$${values.length + i + 1}`).join(', ');
     values.push(...filters.branchIds);
     conditions.push(`leads.branch_id IN (${branchPlaceholders})`);
+    console.log('[listLeads] Added branch filter:', `leads.branch_id IN (${branchPlaceholders})`, 'with values:', filters.branchIds);
   } else if (filters.branchId !== undefined) {
     // Single branch filter (legacy or current branch selection)
     if (filters.branchId === null) {
@@ -1053,6 +1123,8 @@ export const listLeads = async (filters: LeadFilters = {}): Promise<Lead[]> => {
       values.push(filters.branchId);
       conditions.push(`leads.branch_id = $${values.length}`);
     }
+  } else {
+    console.log('[listLeads] WARNING: No branchIds or branchId in filters!');
   }
 
   if (filters.assignedUserId !== undefined && filters.assignedUserId !== null) {
@@ -1111,30 +1183,32 @@ export const listLeads = async (filters: LeadFilters = {}): Promise<Lead[]> => {
   const limitClause = filters.limit ? `LIMIT ${filters.limit}` : "";
   const offsetClause = filters.offset ? `OFFSET ${filters.offset}` : "";
 
-  const result = await pool.query(
-    `
-    SELECT leads.*, 
+  const sql = `
+    SELECT leads.*,
       schools.name AS school_name,
       branches.code AS branch_code,
       branches.name AS branch_name,
-      (SELECT call_level FROM lead_interactions 
-       WHERE lead_id = leads.id 
+      (SELECT call_level FROM lead_interactions
+       WHERE lead_id = leads.id
        ORDER BY created_at DESC LIMIT 1) AS last_call_level
     FROM leads
     LEFT JOIN schools ON schools.id = leads.school_id
     LEFT JOIN branches ON branches.id = leads.branch_id
     ${whereClause}
-    ORDER BY 
-      CASE WHEN leads.followup_date IS NOT NULL 
-           THEN leads.followup_date 
-           ELSE '9999-12-31'::date 
-      END ASC, 
+    ORDER BY
+      CASE WHEN leads.followup_date IS NOT NULL
+           THEN leads.followup_date
+           ELSE '9999-12-31'::date
+      END ASC,
       leads.id DESC
     ${limitClause}
     ${offsetClause};
-  `,
-    values
-  );
+  `;
+
+  console.log('[listLeads] SQL:', sql);
+  console.log('[listLeads] Values:', values);
+
+  const result = await pool.query(sql, values);
   return result.rows.map(mapRow);
 };
 
@@ -3083,15 +3157,24 @@ export const getSessionUser = async (
   } catch (e) {
     // Branches table might not exist yet, ignore error
   }
-  
-  // Set current branch from session if available
-  const currentBranch = row.current_branch_id ? {
+
+  // Get current branch from session
+  let currentBranch = row.current_branch_id ? {
     id: Number(row.current_branch_id),
     code: row.current_branch_code,
     name: row.current_branch_name,
     createdAt: ""
   } : null;
-  
+
+  // If current branch is not in accessible branches, reset to first accessible
+  const accessibleIds = accessibleBranches.map(b => b.id);
+  if (currentBranch && !accessibleIds.includes(currentBranch.id)) {
+    console.log(`[getSessionUser] Resetting branch ${currentBranch.id} -> ${accessibleBranches[0]?.id || null} (no access)`);
+    currentBranch = accessibleBranches[0] || null;
+    // Update session in background
+    updateSessionBranch(row.token_hash, currentBranch?.id || null).catch(() => {});
+  }
+
   return {
     ...user,
     accessibleBranches,
@@ -3103,10 +3186,13 @@ export const updateSessionBranch = async (
   tokenHash: string,
   branchId: number | null
 ) => {
+  console.log('[updateSessionBranch] Updating token', tokenHash.slice(0, 8), '... to branchId:', branchId);
+
   if (!hasPostgres()) {
     const store = getMemoryStore();
     const session = store.sessions.find(s => s.tokenHash === tokenHash);
     if (session) session.currentBranchId = branchId;
+    console.log('[updateSessionBranch] Memory mode - updated to:', branchId);
     return;
   }
 
@@ -3115,11 +3201,12 @@ export const updateSessionBranch = async (
   if (!pool) {
     throw new Error("Database not configured");
   }
-  
-  await pool.query(
-    `UPDATE user_sessions SET current_branch_id = $1 WHERE token_hash = $2`,
+
+  const result = await pool.query(
+    `UPDATE user_sessions SET current_branch_id = $1 WHERE token_hash = $2 RETURNING current_branch_id`,
     [branchId, tokenHash]
   );
+  console.log('[updateSessionBranch] DB updated rows:', result.rowCount, 'branchId:', branchId);
 };
 
 export const deleteSession = async (tokenHash: string) => {
