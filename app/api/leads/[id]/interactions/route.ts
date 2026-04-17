@@ -4,7 +4,7 @@ import { addInteraction, getLead, listInteractions } from "@/lib/db";
 import { normalizeInteractionInput } from "@/lib/types";
 
 type Params = {
-  params: { id: string };
+  params: Promise<{ id: string }>;
 };
 
 const parseId = (id: string) => {
@@ -18,7 +18,8 @@ export const GET = async (_request: Request, { params }: Params) => {
     return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   }
 
-  const id = parseId(params.id);
+  const { id: idStr } = await params;
+  const id = parseId(idStr);
   if (!id) {
     return NextResponse.json({ error: "Invalid id" }, { status: 400 });
   }
@@ -43,7 +44,8 @@ export const POST = async (request: Request, { params }: Params) => {
     return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   }
 
-  const id = parseId(params.id);
+  const { id: idStr } = await params;
+  const id = parseId(idStr);
   if (!id) {
     return NextResponse.json({ error: "Invalid id" }, { status: 400 });
   }

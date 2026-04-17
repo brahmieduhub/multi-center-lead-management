@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { deleteBranch, getBranchById, getBranchStats, updateBranch } from "@/lib/db";
 
-type Params = { params: { id: string } };
+type Params = { params: Promise<{ id: string }> };
 
 const parseId = (id: string) => {
   const n = Number.parseInt(id, 10);
@@ -14,7 +14,8 @@ export async function GET(_req: Request, { params }: Params) {
   if (!user || user.role !== "super_admin") {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
-  const id = parseId(params.id);
+  const { id: idStr } = await params;
+  const id = parseId(idStr);
   if (!id) return NextResponse.json({ error: "Invalid id" }, { status: 400 });
 
   const [branch, stats] = await Promise.all([getBranchById(id), getBranchStats(id)]);
@@ -28,7 +29,8 @@ export async function PUT(request: Request, { params }: Params) {
   if (!user || user.role !== "super_admin") {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
-  const id = parseId(params.id);
+  const { id: idStr } = await params;
+  const id = parseId(idStr);
   if (!id) return NextResponse.json({ error: "Invalid id" }, { status: 400 });
 
   try {
@@ -49,7 +51,8 @@ export async function DELETE(_req: Request, { params }: Params) {
   if (!user || user.role !== "super_admin") {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
-  const id = parseId(params.id);
+  const { id: idStr } = await params;
+  const id = parseId(idStr);
   if (!id) return NextResponse.json({ error: "Invalid id" }, { status: 400 });
 
   const stats = await getBranchStats(id);

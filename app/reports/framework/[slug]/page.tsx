@@ -6,11 +6,11 @@ import { getDashboard } from "@/lib/report-framework/dashboards/presets";
 import { dataSourceFromEnv, loadFactRows } from "@/lib/report-framework/load-fact-rows";
 
 type PageProps = {
-  params: { slug: string };
+  params: Promise<{ slug: string }>;
 };
 
 export default async function ReportFrameworkDashboardPage({ params }: PageProps) {
-  const { slug } = params;
+  const { slug } = await params;
   const definition = getDashboard(slug);
   if (!definition) notFound();
 

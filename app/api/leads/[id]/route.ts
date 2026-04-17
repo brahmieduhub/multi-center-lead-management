@@ -4,7 +4,7 @@ import { deleteLead, getLead, updateLead } from "@/lib/db";
 import { normalizeLeadInput } from "@/lib/types";
 
 type Params = {
-  params: { id: string };
+  params: Promise<{ id: string }>;
 };
 
 const parseId = (id: string) => {
@@ -18,7 +18,8 @@ export const GET = async (_request: Request, { params }: Params) => {
     return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   }
 
-  const id = parseId(params.id);
+  const { id: idStr } = await params;
+  const id = parseId(idStr);
   if (!id) {
     return NextResponse.json({ error: "Invalid id" }, { status: 400 });
   }
@@ -43,7 +44,8 @@ export const PUT = async (request: Request, { params }: Params) => {
     return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   }
 
-  const id = parseId(params.id);
+  const { id: idStr } = await params;
+  const id = parseId(idStr);
   if (!id) {
     return NextResponse.json({ error: "Invalid id" }, { status: 400 });
   }
@@ -89,7 +91,8 @@ export const DELETE = async (_request: Request, { params }: Params) => {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const id = parseId(params.id);
+  const { id: idStr } = await params;
+  const id = parseId(idStr);
   if (!id) {
     return NextResponse.json({ error: "Invalid id" }, { status: 400 });
   }
