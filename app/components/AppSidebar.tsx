@@ -13,6 +13,7 @@ import {
   User,
   GitMerge,
   Building2,
+  LayoutGrid,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { User as UserType } from "@/lib/types";
@@ -29,6 +30,7 @@ const navItems = [
   { href: "/assignments", label: "Assignments", icon: GitMerge, roles: ["super_admin", "branch_admin"] },
   { href: "/call-lists", label: "Call Lists", icon: PhoneCall, roles: ["super_admin", "branch_admin", "staff"] },
   { href: "/reports", label: "Reports", icon: BarChart2, roles: ["super_admin", "branch_admin"] },
+  { href: "/reports/framework", label: "Pivot dashboards", icon: LayoutGrid, roles: ["super_admin", "branch_admin"] },
   { href: "/branches", label: "Branches", icon: Building2, roles: ["super_admin"] },
   { href: "/admin/sql", label: "SQL Console", icon: Database, roles: ["super_admin", "branch_admin"] },
   { href: "/profile", label: "Settings", icon: Settings, roles: ["super_admin", "branch_admin", "staff"] },

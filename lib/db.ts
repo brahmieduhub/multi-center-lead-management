@@ -3774,7 +3774,7 @@ export const getDashboardStats = async (branchId?: number | null): Promise<Dashb
             COUNT(DISTINCT l.id) FILTER (WHERE l.status = 'admitted' AND DATE(l.updated_at) = CURRENT_DATE) AS admitted_today
      FROM users u
      JOIN leads l ON l.assigned_user_id = u.id ${lbBranch}
-     LEFT JOIN interactions i ON i.lead_id = l.id AND i.user_id = u.id
+     LEFT JOIN lead_interactions i ON i.lead_id = l.id AND i.user_id = u.id
      WHERE u.role = 'staff'
      GROUP BY u.id, u.name
      ORDER BY admitted_today DESC, calls_today DESC
