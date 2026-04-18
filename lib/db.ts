@@ -1,4 +1,5 @@
-import { Pool } from "pg";
+import { parse as parseDatabaseUrl, toClientConfig } from "pg-connection-string";
+import { Pool, type PoolConfig } from "pg";
 import {
   getDefaultStatus,
   type Branch,
@@ -153,6 +154,20 @@ export const getDatabaseInfo = () => {
   };
 };
 
+/** SSL for remote Postgres. Parsed URLs with sslmode=require set ssl to `{}`, which defaults to verify CA and breaks many hosted DBs. */
+const resolvePoolSsl = (
+  parsed: ReturnType<typeof parseDatabaseUrl>,
+  isLocalhost: boolean
+): PoolConfig["ssl"] => {
+  if (parsed.ssl === false) return false;
+  if (isLocalhost) return false;
+  const fromUrl = parsed.ssl;
+  if (fromUrl && typeof fromUrl === "object" && !Array.isArray(fromUrl)) {
+    return { ...fromUrl, rejectUnauthorized: false } as PoolConfig["ssl"];
+  }
+  return { rejectUnauthorized: false };
+};
+
 export const getPool = (() => {
   let pool: Pool | null = null;
   let lastUrl: string | null = null;
@@ -164,11 +179,18 @@ export const getPool = (() => {
     // Recreate pool if URL changed
     if (!pool || databaseUrl !== lastUrl) {
       lastUrl = databaseUrl;
-      const isLocalhost = databaseUrl.includes('localhost') || databaseUrl.includes('127.0.0.1');
-      pool = new Pool({
-        connectionString: databaseUrl,
-        ssl: isLocalhost ? false : { rejectUnauthorized: false }
-      });
+      const parsed = parseDatabaseUrl(databaseUrl);
+      const host = (parsed.host ?? "").toLowerCase();
+      const isLocalhost =
+        host === "localhost" ||
+        host === "127.0.0.1" ||
+        host === "::1";
+      // toClientConfig + explicit ssl: passing connectionString + ssl together lets parse() overwrite ssl in pg (sslmode=require → verify chain).
+      const config: PoolConfig = {
+        ...toClientConfig(parsed),
+        ssl: resolvePoolSsl(parsed, isLocalhost),
+      };
+      pool = new Pool(config);
       // Add error handler
       pool.on('error', (err) => {
         console.error('[PostgreSQL Pool Error]', err.message);
