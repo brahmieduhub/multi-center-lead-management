@@ -116,7 +116,7 @@ Call level: ${call_level}`;
         Authorization: `Bearer ${apiKey}`
       },
       body: JSON.stringify({
-        model: "llama3-70b-8192",
+        model: "openai/gpt-oss-20b",
         messages: [{ role: "user", content: prompt }],
         temperature: 0.2
       })
