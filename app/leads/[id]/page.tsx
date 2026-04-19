@@ -403,7 +403,7 @@ export default function LeadDetailPage() {
       });
 
       const payload = await readJson<NextBestActionResult & { error?: string }>(response);
-      if (!response.ok || payload?.error) {
+      if (!response.ok || !payload || payload.error) {
         throw new Error(payload?.error ?? "Failed to generate next best action");
       }
 
