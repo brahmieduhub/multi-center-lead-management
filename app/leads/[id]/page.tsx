@@ -23,6 +23,13 @@ const getStatusClass = (status: LeadStatus) => status.replace(" ", "-");
 
 const interactionTypes: InteractionType[] = ["call", "walkin"];
 
+type NextBestActionResult = {
+  next_action: string;
+  reason: string;
+  followup_days: number;
+  priority: "high" | "medium" | "low";
+};
+
 export default function LeadDetailPage() {
   const params = useParams();
   const router = useRouter();
@@ -62,6 +69,9 @@ export default function LeadDetailPage() {
   const [notInterestedReason, setNotInterestedReason] = useState("");
   const [notInterestedRemarks, setNotInterestedRemarks] = useState("");
   const [callFreeNotes, setCallFreeNotes] = useState("");
+  const [nbaLoading, setNbaLoading] = useState(false);
+  const [nbaError, setNbaError] = useState<string | null>(null);
+  const [nbaResult, setNbaResult] = useState<NextBestActionResult | null>(null);
 
   const buildCallNotes = () => {
     if (!callLevel) {
@@ -347,6 +357,77 @@ export default function LeadDetailPage() {
       setInteractionError(
         err instanceof Error ? err.message : "Unknown error"
       );
+    }
+  };
+
+  const toDateAfterDays = (days: number) => {
+    const date = new Date();
+    date.setDate(date.getDate() + Math.max(1, Math.round(days)));
+    return date.toISOString().slice(0, 10);
+  };
+
+  const mapActionToOption = (value: string): "" | "Walk in" | "Call back" | "Others" => {
+    const normalized = value.trim().toLowerCase();
+    if (normalized.includes("visit") || normalized.includes("walk")) return "Walk in";
+    if (normalized.includes("call")) return "Call back";
+    return "Others";
+  };
+
+  const handleGenerateNextBestAction = async () => {
+    if (!form) return;
+
+    setNbaLoading(true);
+    setNbaError(null);
+    try {
+      const schoolName =
+        form.schoolId != null
+          ? schools.find((school) => school.id === form.schoolId)?.name ??
+            form.schoolName ??
+            ""
+          : form.schoolName ?? "";
+
+      const notesContext = [buildCallNotes(), interactionForm.notes, form.comments ?? ""]
+        .map((item) => item.trim())
+        .filter(Boolean)
+        .join("\n\n");
+
+      const response = await fetch("/api/next-best-action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          notes: notesContext || "No recent notes available.",
+          school: schoolName || "Unknown school",
+          interest_level: interestLevel || connectedOption || "unknown",
+          call_level: callLevel || "unknown"
+        })
+      });
+
+      const payload = await readJson<NextBestActionResult & { error?: string }>(response);
+      if (!response.ok || payload?.error) {
+        throw new Error(payload?.error ?? "Failed to generate next best action");
+      }
+
+      const result: NextBestActionResult = {
+        next_action: payload.next_action,
+        reason: payload.reason,
+        followup_days: payload.followup_days,
+        priority: payload.priority
+      };
+
+      setNbaResult(result);
+      const followupDate = toDateAfterDays(result.followup_days);
+      setInterestedFollowup(followupDate);
+      setNotConnectedFollowup(followupDate);
+      setNextAction(mapActionToOption(result.next_action));
+      setForm((prev) => ({
+        ...prev,
+        followupDate
+      }));
+    } catch (err) {
+      setNbaResult(null);
+      setNbaError(err instanceof Error ? err.message : "Failed to generate action");
+    } finally {
+      setNbaLoading(false);
     }
   };
 
@@ -745,6 +826,44 @@ export default function LeadDetailPage() {
               </div>
               {interactionForm.type === "call" && (
                 <div className="grid" style={{ gap: 12 }}>
+                  <div>
+                    <div className="actions" style={{ justifyContent: "space-between", alignItems: "center" }}>
+                      <label style={{ marginBottom: 0 }}>AI assistant</label>
+                      <button
+                        className="secondary"
+                        type="button"
+                        onClick={handleGenerateNextBestAction}
+                        disabled={nbaLoading || !form}
+                      >
+                        {nbaLoading ? "Generating..." : "Generate Next Best Action"}
+                      </button>
+                    </div>
+                    {nbaError && (
+                      <p className="muted" style={{ marginTop: 8 }}>
+                        {nbaError}
+                      </p>
+                    )}
+                    {nbaResult && (
+                      <div className="card soft" style={{ marginTop: 8 }}>
+                        <p style={{ margin: 0 }}>
+                          <strong>Action:</strong> {nbaResult.next_action}
+                        </p>
+                        <p style={{ margin: "6px 0 0" }}>
+                          <strong>Reason:</strong> {nbaResult.reason}
+                        </p>
+                        <p style={{ margin: "6px 0 0" }}>
+                          <strong>Follow-up (days):</strong> {nbaResult.followup_days}
+                        </p>
+                        <p style={{ margin: "6px 0 0" }}>
+                          <strong>Priority:</strong> {nbaResult.priority}
+                        </p>
+                        <p style={{ margin: "6px 0 0" }}>
+                          <strong>Auto follow-up date:</strong> {toDateAfterDays(nbaResult.followup_days)}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
                   <div>
                     <label>Call level</label>
                     <div className="chip-row">
