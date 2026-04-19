@@ -45,6 +45,7 @@ export default function LeadsPage() {
   const [selectedCallListId, setSelectedCallListId] = useState<number | null>(null);
   const [newCallListName, setNewCallListName] = useState("");
   const [staffSchools, setStaffSchools] = useState<School[]>([]);
+  const [listSort, setListSort] = useState<"followup" | "priority">("followup");
 
   const isAdmin = currentUser?.role === "super_admin" || currentUser?.role === "branch_admin";
   const activeBranchId = currentUser?.currentBranch?.id ?? null;
@@ -75,6 +76,7 @@ export default function LeadsPage() {
       }
       params.set("page", String(page));
       params.set("pageSize", String(pageSize));
+      if (listSort === "priority") params.set("sort", "priority");
 
       const response = await fetch(`/api/leads?${params.toString()}`);
       if (!response.ok) throw new Error("Failed to load leads");
@@ -132,7 +134,7 @@ export default function LeadsPage() {
     loadSchools();
     loadCallLists();
     loadStaffSchools();
-  }, [currentUser, activeBranchId, page, staffStatusFilter, staffCallFilter, staffInterestFilter, staffSchoolFilter, staffSearch]);
+  }, [currentUser, activeBranchId, page, listSort, staffStatusFilter, staffCallFilter, staffInterestFilter, staffSchoolFilter, staffSearch]);
 
   // Reset to page 1 and clear filters when branch changes
   useEffect(() => {
@@ -324,6 +326,16 @@ export default function LeadsPage() {
                     <option value="">All leads</option>
                     <option value="warm">Warm</option>
                     <option value="positive">Positive</option>
+                  </select>
+                </div>
+                <div>
+                  <label>Sort</label>
+                  <select
+                    value={listSort}
+                    onChange={(e) => setListSort(e.target.value as "followup" | "priority")}
+                  >
+                    <option value="followup">Follow-up date</option>
+                    <option value="priority">Call priority (score)</option>
                   </select>
                 </div>
               </div>
@@ -545,6 +557,16 @@ export default function LeadsPage() {
                     onChange={(e) => setStaffFilters((p) => ({ ...p, followupDate: e.target.value }))}
                   />
                 </div>
+                <div>
+                  <label>Sort</label>
+                  <select
+                    value={listSort}
+                    onChange={(e) => setListSort(e.target.value as "followup" | "priority")}
+                  >
+                    <option value="followup">Follow-up date</option>
+                    <option value="priority">Call priority (score)</option>
+                  </select>
+                </div>
               </div>
               <div className="actions" style={{ marginTop: 12 }}>
                 <button className="primary" type="button" onClick={() => { setPage(1); loadLeads(); }}>Apply</button>
@@ -684,6 +706,18 @@ export default function LeadsPage() {
                   ))}
                 </div>
                 <div className="divider" />
+                <div style={{ padding: "0 4px" }}>
+                  <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Sort</label>
+                  <select
+                    value={listSort}
+                    onChange={(e) => { setListSort(e.target.value as "followup" | "priority"); setPage(1); }}
+                    style={{ width: "100%", maxWidth: 280 }}
+                  >
+                    <option value="followup">Follow-up date</option>
+                    <option value="priority">Call priority (score)</option>
+                  </select>
+                </div>
+                <div className="divider" />
                 <div className="chip-row">
                   <select
                     value={staffSchoolFilter}
@@ -714,7 +748,11 @@ export default function LeadsPage() {
                       </div>
                       <div className="mobile-lead-row">
                         <span className={`status-pill ${getStatusClass(lead.status)}`}>{lead.status}</span>
-                        {lead.followupDate ? (
+                        {listSort === "priority" && lead.priorityScore != null ? (
+                          <span className="mobile-lead-sub" style={{ fontWeight: 600 }}>
+                            ★ Score {lead.priorityScore.toFixed(1)}
+                          </span>
+                        ) : lead.followupDate ? (
                           <span className="mobile-lead-sub" style={{ color: "var(--primary)", fontWeight: 600 }}>
                             📅 {lead.followupDate}
                           </span>
@@ -756,13 +794,19 @@ export default function LeadsPage() {
                         <th>Status</th>
                         <th>Assigned To</th>
                         <th>Assigned Date</th>
+                        {listSort === "priority" && <th title="Higher = contact sooner">Priority</th>}
                         <th>Actions</th>
                       </tr>
                     </thead>
                     <tbody>
                       {desktopFilteredLeads.length === 0 && (
                         <tr>
-                          <td colSpan={isAdmin ? 8 : 7} className="muted">No leads found.</td>
+                          <td
+                            colSpan={isAdmin ? (listSort === "priority" ? 9 : 8) : listSort === "priority" ? 8 : 7}
+                            className="muted"
+                          >
+                            No leads found.
+                          </td>
                         </tr>
                       )}
                       {desktopFilteredLeads.map((lead) => (
@@ -784,6 +828,9 @@ export default function LeadsPage() {
                           </td>
                           <td>{getAssignedUserName(lead.assignedUserId)}</td>
                           <td>{lead.assignedDate ?? "—"}</td>
+                          {listSort === "priority" && (
+                            <td className="tabular-nums">{lead.priorityScore != null ? lead.priorityScore.toFixed(1) : "—"}</td>
+                          )}
                           <td>
                             <Link className="ghost" href={`/leads/${lead.id}`}>View</Link>
                           </td>

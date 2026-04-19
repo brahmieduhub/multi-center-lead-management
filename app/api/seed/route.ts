@@ -62,7 +62,7 @@ export const POST = async () => {
     return NextResponse.json(
       {
         error: "Database not configured" + process.env.DATABASE_URL ,
-        message: "Seeding requires a database connection. Please set DATABASE_URL or leadmulticenter_POSTGRES_URL in your .env.local file"
+        message: "Seeding requires a database connection. Set POSTGRES_URL or DATABASE_URL in your environment."
       },
       { status: 500 }
     );

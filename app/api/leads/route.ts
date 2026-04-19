@@ -1,6 +1,14 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { countLeads, createLead, getStorageMode, listLeads, getDatabaseInfo, getUserBranches } from "@/lib/db";
+import {
+  countLeads,
+  createLead,
+  getStorageMode,
+  listLeads,
+  getDatabaseInfo,
+  getUserBranches,
+  type LeadSortMode
+} from "@/lib/db";
 import { normalizeLeadInput } from "@/lib/types";
 
 export const GET = async (request: Request) => {
@@ -25,6 +33,8 @@ export const GET = async (request: Request) => {
   const page = Number(searchParams.get("page") ?? "1");
   const pageSize = Math.min(Number(searchParams.get("pageSize") ?? "50"), 200);
   const offset = (page - 1) * pageSize;
+  const sortParam = searchParams.get("sort");
+  const sort: LeadSortMode = sortParam === "priority" ? "priority" : "followup";
 
   // Get all branches the user has access to
   const userBranches = await getUserBranches(user.id);
@@ -70,7 +80,8 @@ export const GET = async (request: Request) => {
         interestFilter,
         search,
         limit: pageSize,
-        offset
+        offset,
+        sort
       }
     : {
         branchIds: effectiveBranchIds,
@@ -82,7 +93,8 @@ export const GET = async (request: Request) => {
         interestFilter,
         search,
         limit: pageSize,
-        offset
+        offset,
+        sort
       };
 
   console.log('[leads API] Filters:', JSON.stringify(filters, null, 2));

@@ -36,6 +36,8 @@ export type Lead = {
   assignedUserId: number | null;
   assignedDate: string | null;
   lastCallLevel?: string | null;
+  /** Rule-based call priority (higher = contact sooner); set when listing with sort=priority */
+  priorityScore?: number;
   createdAt: string;
   updatedAt: string;
 };

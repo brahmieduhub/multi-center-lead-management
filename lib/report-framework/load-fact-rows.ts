@@ -3,6 +3,7 @@ import "server-only";
 import { getPool } from "../db";
 import type { DataSourceOption, LoadFactRowsContext } from "./data-source-types";
 import type { FactRow } from "./types";
+import { leadFactRows, leadInteractionFactRows } from "./sample-leads-data";
 import { salesRows } from "./sample-data";
 
 const IDENT = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
@@ -75,8 +76,12 @@ export async function loadFactRows(
   context?: LoadFactRowsContext
 ): Promise<FactRow[]> {
   switch (option.type) {
-    case "memory":
+    case "memory": {
+      const logical = context?.dataset ?? "sales";
+      if (logical === "leads") return leadFactRows;
+      if (logical === "lead_interactions") return leadInteractionFactRows;
       return option.rows ?? salesRows;
+    }
     case "sql-postgres": {
       const dataset = resolveSqlDataset(option.tables, option.dataset, context?.dataset);
       const physical = option.tables[dataset];

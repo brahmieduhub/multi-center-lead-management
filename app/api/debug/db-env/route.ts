@@ -11,12 +11,11 @@ export const GET = async () => {
     key.includes('SUPABASE')
   );
   
-  // Check specific variables we're looking for
   const checks = {
-    leadmulticenter_POSTGRES_URL: {
-      exists: !!process.env.leadmulticenter_POSTGRES_URL,
-      length: process.env.leadmulticenter_POSTGRES_URL?.length || 0,
-      startsWithPostgres: process.env.leadmulticenter_POSTGRES_URL?.startsWith('postgres') || false
+    POSTGRES_URL: {
+      exists: !!process.env.POSTGRES_URL,
+      length: process.env.POSTGRES_URL?.length || 0,
+      startsWithPostgres: process.env.POSTGRES_URL?.startsWith('postgres') || false
     },
     DATABASE_URL: {
       exists: !!process.env.DATABASE_URL,

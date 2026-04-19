@@ -1,5 +1,6 @@
 import { parse as parseDatabaseUrl, toClientConfig } from "pg-connection-string";
 import { Pool, type PoolConfig } from "pg";
+import { getDatabaseUrl } from "./database-url";
 import {
   getDefaultStatus,
   type Branch,
@@ -14,6 +15,14 @@ import {
   type User,
   type UserRole
 } from "./types";
+import {
+  computeLeadPriorityScore,
+  getResolvedLeadScoring,
+  sqlPriorityScoreExpression,
+  type LeadSortMode
+} from "./lead-scoring";
+
+export type { LeadSortMode };
 
 type StorageMode = "postgres" | "memory";
 
@@ -108,20 +117,6 @@ const getMemoryStore = (): MemoryStore => {
   if (!store.nextBranchId) store.nextBranchId = 1;
 
   return globalRef.__leadStore;
-};
-
-const getDatabaseUrl = () => {
-  // Check for POSTGRES_URL first (Supabase/Vercel standard)
-  if (process.env.POSTGRES_URL) {
-    return process.env.POSTGRES_URL;
-  }
-
-  // Fallback to standard DATABASE_URL
-  if (process.env.DATABASE_URL) {
-    return process.env.DATABASE_URL;
-  }
-
-  return null;
 };
 
 export const hasPostgres = () => Boolean(getDatabaseUrl());
@@ -625,6 +620,10 @@ const mapRow = (row: any): Lead => ({
     ? new Date(row.assigned_date).toISOString().slice(0, 10)
     : null,
   lastCallLevel: row.last_call_level ?? null,
+  priorityScore:
+    row.priority_score !== undefined && row.priority_score !== null
+      ? Number(row.priority_score)
+      : undefined,
   createdAt: row.created_at ? new Date(row.created_at).toISOString() : "",
   updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : ""
 });
@@ -922,6 +921,8 @@ type LeadFilters = {
   search?: string;
   limit?: number;
   offset?: number;
+  /** Default follow-up ordering; `priority` enables rule-based call ranking */
+  sort?: LeadSortMode;
 };
 
 export type EodReport = {
@@ -996,14 +997,30 @@ export const getNextLeadForUser = async (
 ): Promise<Lead | null> => {
   if (!hasPostgres()) {
     const store = getMemoryStore();
-    const ordered = store.leads
-      .filter((lead) => lead.assignedUserId === assignedUserId)
-      .sort((a, b) => b.id - a.id);
-    const idx = ordered.findIndex((lead) => lead.id === currentLeadId);
-    if (idx === -1 || idx + 1 >= ordered.length) {
+    const cfg = getResolvedLeadScoring();
+    const candidates = store.leads.filter(
+      (lead) => lead.assignedUserId === assignedUserId && lead.id !== currentLeadId
+    );
+    if (candidates.length === 0) {
       return null;
     }
-    return ordered[idx + 1];
+    const scored = candidates
+      .map((lead) => {
+        const interactions = store.interactions.filter((i) => i.leadId === lead.id);
+        const lastInteraction = interactions.sort((a, b) =>
+          b.createdAt.localeCompare(a.createdAt)
+        )[0];
+        const score = computeLeadPriorityScore(lead, interactions, cfg);
+        return {
+          lead: {
+            ...lead,
+            lastCallLevel: lastInteraction?.callLevel ?? null,
+            priorityScore: score
+          } satisfies Lead
+        };
+      })
+      .sort((a, b) => b.lead.priorityScore! - a.lead.priorityScore! || b.lead.id - a.lead.id);
+    return scored[0]!.lead;
   }
 
   await ensureTable();
@@ -1011,13 +1028,23 @@ export const getNextLeadForUser = async (
   if (!pool) {
     throw new Error("Database not configured");
   }
+  const prioSql = sqlPriorityScoreExpression(getResolvedLeadScoring());
   const result = await pool.query(
     `
-    SELECT *
+    SELECT leads.*,
+      schools.name AS school_name,
+      branches.code AS branch_code,
+      branches.name AS branch_name,
+      (SELECT call_level FROM lead_interactions
+       WHERE lead_id = leads.id
+       ORDER BY created_at DESC LIMIT 1) AS last_call_level,
+      (${prioSql}) AS priority_score
     FROM leads
-    WHERE assigned_user_id = $1
-      AND id < $2
-    ORDER BY id DESC
+    LEFT JOIN schools ON schools.id = leads.school_id
+    LEFT JOIN branches ON branches.id = leads.branch_id
+    WHERE leads.assigned_user_id = $1
+      AND leads.id <> $2
+    ORDER BY priority_score DESC NULLS LAST, leads.id DESC
     LIMIT 1;
   `,
     [assignedUserId, currentLeadId]
@@ -1106,15 +1133,33 @@ export const listLeads = async (filters: LeadFilters = {}): Promise<Lead[]> => {
       
       return true;
     });
-    
-    const sorted = [...filtered].sort((a, b) => {
-      // Sort by followup date (earliest first), leads without followup at the end
-      if (!a.followupDate && !b.followupDate) return b.id - a.id;
-      if (!a.followupDate) return 1;
-      if (!b.followupDate) return -1;
-      return a.followupDate.localeCompare(b.followupDate);
-    });
-    
+
+    const sortMode = filters.sort ?? "followup";
+    let sorted: typeof filtered;
+    if (sortMode === "priority") {
+      const cfg = getResolvedLeadScoring();
+      sorted = [...filtered]
+        .map((lead) => {
+          const interactions = store.interactions.filter((i) => i.leadId === lead.id);
+          const score = computeLeadPriorityScore(lead, interactions, cfg);
+          return { ...lead, priorityScore: score };
+        })
+        .sort((a, b) => {
+          if ((b.priorityScore ?? 0) !== (a.priorityScore ?? 0)) {
+            return (b.priorityScore ?? 0) - (a.priorityScore ?? 0);
+          }
+          return b.id - a.id;
+        });
+    } else {
+      sorted = [...filtered].sort((a, b) => {
+        // Sort by followup date (earliest first), leads without followup at the end
+        if (!a.followupDate && !b.followupDate) return b.id - a.id;
+        if (!a.followupDate) return 1;
+        if (!b.followupDate) return -1;
+        return a.followupDate.localeCompare(b.followupDate);
+      });
+    }
+
     const start = filters.offset ?? 0;
     const end = filters.limit ? start + filters.limit : undefined;
     return sorted.slice(start, end);
@@ -1205,7 +1250,34 @@ export const listLeads = async (filters: LeadFilters = {}): Promise<Lead[]> => {
   const limitClause = filters.limit ? `LIMIT ${filters.limit}` : "";
   const offsetClause = filters.offset ? `OFFSET ${filters.offset}` : "";
 
-  const sql = `
+  const sortMode = filters.sort ?? "followup";
+  const prioSql =
+    sortMode === "priority"
+      ? sqlPriorityScoreExpression(getResolvedLeadScoring())
+      : null;
+
+  const sql =
+    sortMode === "priority" && prioSql
+      ? `
+    SELECT * FROM (
+      SELECT leads.*,
+        schools.name AS school_name,
+        branches.code AS branch_code,
+        branches.name AS branch_name,
+        (SELECT call_level FROM lead_interactions
+         WHERE lead_id = leads.id
+         ORDER BY created_at DESC LIMIT 1) AS last_call_level,
+        (${prioSql}) AS priority_score
+      FROM leads
+      LEFT JOIN schools ON schools.id = leads.school_id
+      LEFT JOIN branches ON branches.id = leads.branch_id
+      ${whereClause}
+    ) ranked
+    ORDER BY ranked.priority_score DESC NULLS LAST, ranked.id DESC
+    ${limitClause}
+    ${offsetClause};
+  `
+      : `
     SELECT leads.*,
       schools.name AS school_name,
       branches.code AS branch_code,

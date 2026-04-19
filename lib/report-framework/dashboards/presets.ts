@@ -95,6 +95,155 @@ export const dashboards: Record<string, DashboardDefinition> = {
       },
     },
   },
+
+  /** Lead facts: branch_code, branch_name, school_name, status, month_created (YYYY-MM), lead_count */
+  "leads-overview": {
+    id: "leads-overview",
+    title: "Leads — pipeline overview",
+    description:
+      "Lead volumes by branch, status, school, and creation month. Demo data when REPORT_DATA_SOURCE=memory. With sql-postgres, set REPORT_SQL_TABLES to include \"leads\": \"<view_name>\" where the view exposes columns branch_code, branch_name, school_name, status, month_created, lead_count (see sample-leads-data.ts).",
+    sqlDataset: "leads",
+    filterDimensions: [
+      { key: "branch_code", label: "Branch" },
+      { key: "status", label: "Status" },
+      { key: "school_name", label: "School" },
+      { key: "month_created", label: "Month (created)" },
+    ],
+    layout: layoutExecutive,
+    slots: {
+      header: null,
+      kpi: {
+        type: "pivot-table",
+        id: "leads-by-branch",
+        title: "Lead count by branch",
+        dimensions: ["branch_code", "branch_name", "status", "school_name", "month_created"],
+        rowDimensions: ["branch_code"],
+        measures: [{ id: "lead_count", field: "lead_count", label: "Leads", aggregate: "sum" }],
+      },
+      chart: {
+        type: "pivot-chart",
+        id: "leads-by-status",
+        title: "Leads by status",
+        dimensions: ["branch_code", "status", "school_name", "month_created"],
+        rowDimensions: ["status"],
+        chartType: "bar",
+        primaryMeasureId: "lead_count",
+        measures: [{ id: "lead_count", field: "lead_count", label: "Leads", aggregate: "sum" }],
+      },
+      table: {
+        type: "pivot-table",
+        id: "leads-school-month",
+        title: "Leads by school × month",
+        dimensions: ["branch_code", "branch_name", "status", "school_name", "month_created"],
+        rowDimensions: ["school_name"],
+        columnDimension: "month_created",
+        measures: [{ id: "lead_count", field: "lead_count", label: "Leads", aggregate: "sum" }],
+      },
+    },
+  },
+
+  "leads-acquisition-trends": {
+    id: "leads-acquisition-trends",
+    title: "Leads — acquisition trends",
+    description:
+      "Same leads fact grain as pipeline overview: trending by signup month and branch. Uses sqlDataset `leads`.",
+    sqlDataset: "leads",
+    filterDimensions: [
+      { key: "branch_code", label: "Branch" },
+      { key: "month_created", label: "Month" },
+      { key: "status", label: "Status" },
+    ],
+    layout: layoutAnalyst,
+    slots: {
+      header: null,
+      chart: {
+        type: "pivot-chart",
+        id: "leads-per-month",
+        title: "Leads by signup month",
+        dimensions: ["branch_code", "month_created", "status", "school_name"],
+        rowDimensions: ["month_created"],
+        chartType: "line",
+        primaryMeasureId: "lead_count",
+        measures: [{ id: "lead_count", field: "lead_count", label: "Leads", aggregate: "sum" }],
+      },
+      table: {
+        type: "pivot-table",
+        id: "month-by-branch",
+        title: "Month × branch",
+        dimensions: ["branch_code", "branch_name", "month_created", "status", "school_name"],
+        rowDimensions: ["month_created"],
+        columnDimension: "branch_code",
+        measures: [{ id: "lead_count", field: "lead_count", label: "Leads", aggregate: "sum" }],
+      },
+    },
+  },
+
+  /** Interaction facts: branch_code, month_activity, interest_level, call_level, interaction_type, interaction_count */
+  "lead-interactions-quality": {
+    id: "lead-interactions-quality",
+    title: "Interactions — outcomes",
+    description:
+      "Interaction-level facts aligned with lead_interactions + branch. Memory uses sample rows. Postgres: map \"lead_interactions\" in REPORT_SQL_TABLES to a view with branch_code, month_activity, interest_level, call_level, interaction_type, interaction_count.",
+    sqlDataset: "lead_interactions",
+    filterDimensions: [
+      { key: "branch_code", label: "Branch" },
+      { key: "month_activity", label: "Month" },
+      { key: "interest_level", label: "Interest" },
+      { key: "call_level", label: "Call level" },
+    ],
+    layout: layoutExecutive,
+    slots: {
+      header: null,
+      kpi: {
+        type: "pivot-table",
+        id: "interactions-by-branch",
+        title: "Interactions by branch",
+        dimensions: ["branch_code", "month_activity", "interest_level", "call_level", "interaction_type"],
+        rowDimensions: ["branch_code"],
+        measures: [
+          {
+            id: "interaction_count",
+            field: "interaction_count",
+            label: "Interactions",
+            aggregate: "sum",
+          },
+        ],
+      },
+      chart: {
+        type: "pivot-chart",
+        id: "interest-mix",
+        title: "Interactions by interest level",
+        dimensions: ["branch_code", "interest_level", "call_level", "month_activity"],
+        rowDimensions: ["interest_level"],
+        chartType: "bar",
+        primaryMeasureId: "interaction_count",
+        measures: [
+          {
+            id: "interaction_count",
+            field: "interaction_count",
+            label: "Interactions",
+            aggregate: "sum",
+          },
+        ],
+      },
+      table: {
+        type: "pivot-table",
+        id: "call-level-by-month",
+        title: "Call outcome × month",
+        dimensions: ["branch_code", "month_activity", "interest_level", "call_level", "interaction_type"],
+        rowDimensions: ["call_level"],
+        columnDimension: "month_activity",
+        measures: [
+          {
+            id: "interaction_count",
+            field: "interaction_count",
+            label: "Interactions",
+            aggregate: "sum",
+          },
+        ],
+      },
+    },
+  },
 };
 
 export function getDashboard(slug: string): DashboardDefinition | undefined {
