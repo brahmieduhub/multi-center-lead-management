@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
+import { getSchoolById, getSchoolByName } from "@/lib/db";
 
 type NextBestActionRequest = {
   notes: string;
   school: string;
+  school_id?: number;
   interest_level: string;
   call_level: string;
 };
@@ -75,6 +77,13 @@ export async function POST(request: Request) {
     const body = (await request.json()) as Partial<NextBestActionRequest>;
     const notes = typeof body.notes === "string" ? body.notes.trim() : "";
     const school = typeof body.school === "string" ? body.school.trim() : "";
+    const schoolIdRaw = body.school_id;
+    const school_id =
+      typeof schoolIdRaw === "number"
+        ? schoolIdRaw
+        : typeof schoolIdRaw === "string"
+          ? Number(schoolIdRaw)
+          : Number.NaN;
     const interest_level = typeof body.interest_level === "string" ? body.interest_level.trim() : "";
     const call_level = typeof body.call_level === "string" ? body.call_level.trim() : "";
 
@@ -86,6 +95,23 @@ export async function POST(request: Request) {
     if (!apiKey) {
       return NextResponse.json({ error: "Missing GROQ_API_KEY environment variable." }, { status: 500 });
     }
+
+    const schoolRecord = Number.isFinite(school_id)
+      ? await getSchoolById(school_id)
+      : await getSchoolByName(school);
+    const schoolContext = schoolRecord
+      ? {
+          name: schoolRecord.name,
+          category: schoolRecord.category ?? null,
+          avg_fees: schoolRecord.avgFees ?? null,
+          board: schoolRecord.board ?? null,
+          area: schoolRecord.area ?? null,
+          affordability_segment: schoolRecord.affordabilitySegment ?? null,
+          confidence: schoolRecord.confidence ?? null,
+          prompt_context: schoolRecord.promptContext ?? null,
+          prompt_version: schoolRecord.promptVersion ?? 1
+        }
+      : { name: school };
 
     const prompt = `Return ONLY JSON:
 
@@ -104,10 +130,20 @@ Guidelines:
 * Low interest → low priority
 
 Lead info:
-School: ${school}
+School: ${JSON.stringify(schoolContext, null, 2)}
 Last interaction: ${notes}
 Interest level: ${interest_level}
 Call level: ${call_level}`;
+
+    console.log("[next-best-action] request_context", {
+      school_input: school,
+      school_id: Number.isFinite(school_id) ? school_id : null,
+      interest_level,
+      call_level,
+      notes_preview: notes.slice(0, 500),
+      school_context: schoolContext
+    });
+    console.log("[next-best-action] prompt_preview", prompt.slice(0, 2000));
 
     const groqResponse = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",

@@ -397,6 +397,7 @@ export default function LeadDetailPage() {
         body: JSON.stringify({
           notes: notesContext || "No recent notes available.",
           school: schoolName || "Unknown school",
+          school_id: form.schoolId ?? undefined,
           interest_level: interestLevel || connectedOption || "unknown",
           call_level: callLevel || "unknown"
         })

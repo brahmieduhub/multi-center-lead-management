@@ -62,6 +62,14 @@ export type LeadInput = {
 export type School = {
   id: number;
   name: string;
+  category?: string | null;
+  avgFees?: number | null;
+  board?: string | null;
+  area?: string | null;
+  affordabilitySegment?: string | null;
+  confidence?: number | null;
+  promptContext?: Record<string, unknown> | null;
+  promptVersion?: number;
   branchId?: number;
   branchCode?: string | null;
   branchName?: string | null;

@@ -263,6 +263,17 @@ const ensureTable = async () => {
     ALTER TABLE schools
     ADD COLUMN IF NOT EXISTS branch_id INTEGER REFERENCES branches(id);
   `);
+  await pool.query(`
+    ALTER TABLE schools
+    ADD COLUMN IF NOT EXISTS category TEXT,
+    ADD COLUMN IF NOT EXISTS avg_fees INTEGER,
+    ADD COLUMN IF NOT EXISTS board TEXT,
+    ADD COLUMN IF NOT EXISTS area TEXT,
+    ADD COLUMN IF NOT EXISTS affordability_segment TEXT,
+    ADD COLUMN IF NOT EXISTS confidence NUMERIC,
+    ADD COLUMN IF NOT EXISTS prompt_context JSONB,
+    ADD COLUMN IF NOT EXISTS prompt_version INTEGER DEFAULT 1;
+  `);
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS users (
@@ -2692,10 +2703,62 @@ export const listSchools = async (filters?: { branchId?: number; branchIds?: num
   return result.rows.map((row: any) => ({
     id: Number(row.id),
     name: row.name,
+    category: row.category ?? null,
+    avgFees: row.avg_fees !== null && row.avg_fees !== undefined ? Number(row.avg_fees) : null,
+    board: row.board ?? null,
+    area: row.area ?? null,
+    affordabilitySegment: row.affordability_segment ?? null,
+    confidence: row.confidence !== null && row.confidence !== undefined ? Number(row.confidence) : null,
+    promptContext: row.prompt_context ?? null,
+    promptVersion: row.prompt_version !== null && row.prompt_version !== undefined ? Number(row.prompt_version) : 1,
     branchId: row.branch_id ? Number(row.branch_id) : undefined,
     branchCode: row.branch_code ?? null,
     branchName: row.branch_name ?? null
   }));
+};
+
+export const getSchoolById = async (id: number): Promise<School | null> => {
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    return store.schools.find((school) => school.id === id) ?? null;
+  }
+
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) {
+    return null;
+  }
+  const result = await pool.query(
+    `
+    SELECT s.*,
+      b.code AS branch_code,
+      b.name AS branch_name
+    FROM schools s
+    LEFT JOIN branches b ON b.id = s.branch_id
+    WHERE s.id = $1
+    LIMIT 1;
+  `,
+    [id]
+  );
+  if (result.rows.length === 0) {
+    return null;
+  }
+  const row = result.rows[0];
+  return {
+    id: Number(row.id),
+    name: row.name,
+    category: row.category ?? null,
+    avgFees: row.avg_fees !== null && row.avg_fees !== undefined ? Number(row.avg_fees) : null,
+    board: row.board ?? null,
+    area: row.area ?? null,
+    affordabilitySegment: row.affordability_segment ?? null,
+    confidence: row.confidence !== null && row.confidence !== undefined ? Number(row.confidence) : null,
+    promptContext: row.prompt_context ?? null,
+    promptVersion: row.prompt_version !== null && row.prompt_version !== undefined ? Number(row.prompt_version) : 1,
+    branchId: row.branch_id ? Number(row.branch_id) : undefined,
+    branchCode: row.branch_code ?? null,
+    branchName: row.branch_name ?? null
+  };
 };
 
 export const getSchoolByName = async (
@@ -2721,7 +2784,19 @@ export const getSchoolByName = async (
   if (result.rows.length === 0) {
     return null;
   }
-  return { id: Number(result.rows[0].id), name: result.rows[0].name };
+  const row = result.rows[0];
+  return {
+    id: Number(row.id),
+    name: row.name,
+    category: row.category ?? null,
+    avgFees: row.avg_fees !== null && row.avg_fees !== undefined ? Number(row.avg_fees) : null,
+    board: row.board ?? null,
+    area: row.area ?? null,
+    affordabilitySegment: row.affordability_segment ?? null,
+    confidence: row.confidence !== null && row.confidence !== undefined ? Number(row.confidence) : null,
+    promptContext: row.prompt_context ?? null,
+    promptVersion: row.prompt_version !== null && row.prompt_version !== undefined ? Number(row.prompt_version) : 1
+  };
 };
 
 export const createSchool = async (name: string, branchId?: number): Promise<School> => {
@@ -2751,6 +2826,14 @@ export const createSchool = async (name: string, branchId?: number): Promise<Sch
   return { 
     id: Number(result.rows[0].id), 
     name: result.rows[0].name,
+    category: result.rows[0].category ?? null,
+    avgFees: result.rows[0].avg_fees !== null && result.rows[0].avg_fees !== undefined ? Number(result.rows[0].avg_fees) : null,
+    board: result.rows[0].board ?? null,
+    area: result.rows[0].area ?? null,
+    affordabilitySegment: result.rows[0].affordability_segment ?? null,
+    confidence: result.rows[0].confidence !== null && result.rows[0].confidence !== undefined ? Number(result.rows[0].confidence) : null,
+    promptContext: result.rows[0].prompt_context ?? null,
+    promptVersion: result.rows[0].prompt_version !== null && result.rows[0].prompt_version !== undefined ? Number(result.rows[0].prompt_version) : 1,
     branchId: result.rows[0].branch_id ? Number(result.rows[0].branch_id) : undefined,
     branchCode: result.rows[0].branch_code ?? null,
     branchName: result.rows[0].branch_name ?? null
