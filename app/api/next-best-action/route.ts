@@ -7,6 +7,7 @@ type NextBestActionRequest = {
   school_id?: number;
   interest_level: string;
   call_level: string;
+  interactions_summary?: string;
 };
 
 type NextBestActionResponse = {
@@ -86,6 +87,10 @@ export async function POST(request: Request) {
           : Number.NaN;
     const interest_level = typeof body.interest_level === "string" ? body.interest_level.trim() : "";
     const call_level = typeof body.call_level === "string" ? body.call_level.trim() : "";
+    const interactions_summary =
+      typeof body.interactions_summary === "string"
+        ? body.interactions_summary.trim()
+        : "";
 
     if (!notes || !school || !interest_level || !call_level) {
       return NextResponse.json({ error: "All fields are required." }, { status: 400 });
@@ -133,7 +138,9 @@ Lead info:
 School: ${JSON.stringify(schoolContext, null, 2)}
 Last interaction: ${notes}
 Interest level: ${interest_level}
-Call level: ${call_level}`;
+Call level: ${call_level}
+Previous interactions (date-wise):
+${interactions_summary || "No previous interactions."}`;
 
     console.log("[next-best-action] request_context", {
       school_input: school,
@@ -141,6 +148,7 @@ Call level: ${call_level}`;
       interest_level,
       call_level,
       notes_preview: notes.slice(0, 500),
+      interactions_summary_preview: interactions_summary.slice(0, 1200),
       school_context: schoolContext
     });
     console.log("[next-best-action] prompt_preview", prompt.slice(0, 2000));

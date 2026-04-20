@@ -390,6 +390,19 @@ export default function LeadDetailPage() {
         .map((item) => item.trim())
         .filter(Boolean)
         .join("\n\n");
+      const interactionSummary = interactions.length
+        ? interactions
+            .slice()
+            .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1))
+            .map((item) => {
+              const date = item.createdAt
+                ? new Date(item.createdAt).toISOString().slice(0, 10)
+                : "unknown-date";
+              const note = item.notes?.trim() || "No notes";
+              return `${date}: ${note}`;
+            })
+            .join("\n")
+        : "No previous interactions.";
 
       const response = await fetch("/api/next-best-action", {
         method: "POST",
@@ -399,7 +412,8 @@ export default function LeadDetailPage() {
           school: schoolName || "Unknown school",
           school_id: form.schoolId ?? undefined,
           interest_level: interestLevel || connectedOption || "unknown",
-          call_level: callLevel || "unknown"
+          call_level: callLevel || "unknown",
+          interactions_summary: interactionSummary
         })
       });
 
