@@ -15,9 +15,9 @@ export default function AppTopBar({ currentUser, onBranchSwitch }: AppTopBarProp
   const [branches, setBranches] = useState<Branch[]>([]);
   const [switching, setSwitching] = useState(false);
 
-  // Only super_admin needs to fetch the full branch list for the selector
+  // super_admin and branch_admin can switch between all branches
   useEffect(() => {
-    if (currentUser?.role !== "super_admin") return;
+    if (currentUser?.role !== "super_admin" && currentUser?.role !== "branch_admin") return;
     fetch("/api/branches")
       .then((r) => r.json())
       .then((d) => setBranches(d.branches ?? []))
@@ -33,9 +33,9 @@ export default function AppTopBar({ currentUser, onBranchSwitch }: AppTopBarProp
       ? "Branch Admin"
       : "Staff";
 
-  const isSuperAdmin = currentUser.role === "super_admin";
+  const canSwitchBranch = currentUser.role === "super_admin" || currentUser.role === "branch_admin";
   const currentBranchId = currentUser.currentBranch?.id ?? "";
-  const currentBranchName = currentUser.currentBranch?.name ?? "All Branches";
+  const currentBranchName = currentUser.currentBranch?.name ?? (currentUser.role === "super_admin" ? "All Branches" : "Select branch...");
 
   const handleBranchSwitch = async (branchId: string) => {
     setSwitching(true);
@@ -58,8 +58,8 @@ export default function AppTopBar({ currentUser, onBranchSwitch }: AppTopBarProp
       {/* Branch pill */}
       <div className="flex items-center gap-2">
         <Building2 className="h-4 w-4 text-gray-400 shrink-0" />
-        {isSuperAdmin ? (
-          /* Super-admin: interactive dropdown */
+        {canSwitchBranch ? (
+          /* super_admin / branch_admin: interactive dropdown */
           <div className="relative">
             <select
               value={currentBranchId}
@@ -68,7 +68,7 @@ export default function AppTopBar({ currentUser, onBranchSwitch }: AppTopBarProp
               className="appearance-none pl-2 pr-7 py-1 text-sm font-semibold text-gray-700 bg-gray-50 border border-gray-200 rounded-lg cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-60"
               style={{ minWidth: 140 }}
             >
-              <option value="all">All Branches</option>
+              {currentUser.role === "super_admin" && <option value="all">All Branches</option>}
               {branches.map((b) => (
                 <option key={b.id} value={b.id}>{b.name}</option>
               ))}
@@ -76,7 +76,7 @@ export default function AppTopBar({ currentUser, onBranchSwitch }: AppTopBarProp
             <ChevronDown className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400" />
           </div>
         ) : (
-          /* branch_admin / staff: hardcoded badge */
+          /* staff: hardcoded badge */
           <span className="px-2.5 py-1 text-sm font-semibold text-blue-700 bg-blue-50 border border-blue-100 rounded-lg select-none">
             {currentUser.currentBranch?.name ?? "No branch assigned"}
           </span>

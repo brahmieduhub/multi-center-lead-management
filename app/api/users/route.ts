@@ -42,14 +42,6 @@ export const POST = async (request: Request) => {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  // branch_admin must have a branch selected to create users
-  if (currentUser?.role === "branch_admin" && !currentUser.currentBranch) {
-    return NextResponse.json(
-      { error: "Please select a branch before creating a user" },
-      { status: 400 }
-    );
-  }
-
   // First user becomes super_admin, others default to staff
   const role = value.role ?? (totalUsers === 0 ? "super_admin" : "staff");
   const passwordHash = createPasswordHash(value.password ?? "");
@@ -60,10 +52,12 @@ export const POST = async (request: Request) => {
     passwordHash,
   });
 
-  // Assign the new user to the creator's branch
-  const branchId = currentUser?.currentBranch?.id;
-  if (branchId) {
-    await addUserToBranch(newUser.id, branchId);
+  // Assign the new user to branches from the payload (if provided)
+  const branchIds = payload.branchIds as number[] | undefined;
+  if (branchIds && branchIds.length > 0) {
+    for (const branchId of branchIds) {
+      await addUserToBranch(newUser.id, branchId);
+    }
   }
 
   return NextResponse.json({ data: newUser });

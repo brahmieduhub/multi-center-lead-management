@@ -103,7 +103,8 @@ export default function UserEditPage() {
         name: form.name,
         email: form.email,
         role: form.role,
-        password: form.password || undefined
+        password: form.password || undefined,
+        branchIds: isNew ? form.branchIds : undefined
       };
       const response = await fetch(endpoint, {
         method,
@@ -115,10 +116,9 @@ export default function UserEditPage() {
         throw new Error(responsePayload?.error ?? "Failed to save user");
       }
       
-      // 2. Update branch assignments
-      const targetUserId = isNew ? responsePayload?.data?.id : userId;
-      if (targetUserId && form.branchIds && form.branchIds.length > 0) {
-        const branchResponse = await fetch(`/api/users/${targetUserId}/branches`, {
+      // 2. Update branch assignments (only for existing users)
+      if (!isNew && form.branchIds) {
+        const branchResponse = await fetch(`/api/users/${userId}/branches`, {
           method: 'POST',
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ branchIds: form.branchIds })

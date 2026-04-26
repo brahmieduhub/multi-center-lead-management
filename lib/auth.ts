@@ -91,8 +91,8 @@ export const switchBranch = async (branchId: number | null) => {
     throw new Error("Not authenticated");
   }
   
-  // For super_admin, allow null (All Branches mode) or any branchId
-  if (user.role === "super_admin") {
+  // For super_admin and branch_admin, allow switching to any branch
+  if (user.role === "super_admin" || user.role === "branch_admin") {
     const cookieStore = await cookies();
     const token = cookieStore.get(SESSION_COOKIE)?.value;
     if (token) {

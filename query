@@ -1,1 +1,23 @@
-postgresql
+-- Delete only the LATEST record when duplicates exist (keep all older records)
+-- This deletes exactly 1 record per duplicate group (the most recent one)
+WITH ranked_leads AS (
+  SELECT 
+    l.id,
+    ROW_NUMBER() OVER (
+      PARTITION BY l.name, l.phone, COALESCE(s.name, '') 
+      ORDER BY l.created_at ASC  -- Oldest first (rn=1), latest gets highest rn
+    ) as rn,
+    COUNT(*) OVER (
+      PARTITION BY l.name, l.phone, COALESCE(s.name, '')
+    ) as total_count
+  FROM leads l
+  LEFT JOIN schools s ON l.school_id = s.id
+  WHERE l.phone IS NOT NULL AND l.phone != ''
+)
+DELETE FROM leads
+WHERE id IN (
+  SELECT id 
+  FROM ranked_leads 
+  WHERE total_count >= 2  -- Only groups with duplicates
+    AND rn = total_count  -- Delete only the latest (highest rn = last in ASC order)
+);
