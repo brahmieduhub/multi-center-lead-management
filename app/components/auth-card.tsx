@@ -59,6 +59,7 @@ export const AuthCard = ({ auth, title = "Sign in" }: AuthCardProps) => {
           <button className="primary" type="submit">
             Sign in
           </button>
+          <a href="/help" className="help-link" style={{ marginLeft: '1rem', fontSize: '0.9rem' }}>Help</a>
         </div>
         {loginError && <p className="muted">{loginError}</p>}
       </form>
