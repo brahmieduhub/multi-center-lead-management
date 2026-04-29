@@ -10,8 +10,6 @@ const nextConfig = {
     });
     return config;
   },
-  // Ensure TypeScript picks up the custom module declarations
-  // (no additional config needed beyond the .d.ts file)
 };
 
-module.exports = nextConfig;
+export default nextConfig;
