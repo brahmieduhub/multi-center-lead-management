@@ -22,6 +22,7 @@ export default function HomePage() {
           <Link href="#about">About Us</Link>
           <Link href="#programs">Programs</Link>
           <Link href="#contact">Contact</Link>
+          <Link href="/guide">User Guide</Link>
           <Link className="portal-login" href="/leads">
             Leads Login
           </Link>

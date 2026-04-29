@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { BookOpen } from "lucide-react";
 import type { AuthState } from "./use-auth";
 
 type AuthCardProps = {
@@ -59,7 +61,15 @@ export const AuthCard = ({ auth, title = "Sign in" }: AuthCardProps) => {
           <button className="primary" type="submit">
             Sign in
           </button>
-          <a href="/help" className="help-link" style={{ marginLeft: '1rem', fontSize: '0.9rem' }}>Help</a>
+          <Link 
+            href="/guide" 
+            className="chip"
+            style={{ marginLeft: '1rem', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}
+          >
+            <BookOpen size={14} />
+            User Guide
+          </Link>
+          <a href="/help" className="help-link" style={{ marginLeft: '0.5rem', fontSize: '0.9rem' }}>Help</a>
         </div>
         {loginError && <p className="muted">{loginError}</p>}
       </form>
