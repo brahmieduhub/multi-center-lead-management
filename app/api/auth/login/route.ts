@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { authenticateUser, createSessionForUser, setSessionCookie } from "@/lib/auth";
+import { authenticateUser, createSessionForUser, setSessionCookie, verifyPassword } from "@/lib/auth";
 import { hasPostgres, getDatabaseInfo, getUserByEmail } from "@/lib/db";
 
 export const POST = async (request: Request) => {
@@ -36,18 +36,24 @@ export const POST = async (request: Request) => {
       }, { status: 401 });
     }
 
-    const user = await authenticateUser(email, password);
-    if (!user) {
+    // Verify password
+    if (!verifyPassword(password, userRecord.passwordHash)) {
       return NextResponse.json({
         error: "Invalid credentials",
         debug: {
           step: "password_verification",
           userFound: true,
-          hasPasswordHash: !!userRecord.passwordHash,
-          passwordHashPrefix: userRecord.passwordHash?.substring(0, 20) + "..."
+          hasPasswordHash: !!userRecord.passwordHash
         }
       }, { status: 401 });
     }
+
+    // Password verified, construct user object without password hash
+    const { passwordHash, ...user } = userRecord;
+    // user now contains id, email, role, name, etc.
+    // No further authentication needed as we already have the user record.
+    // Continue to create session for this user.
+
 
     const session = await createSessionForUser(user.id);
     await setSessionCookie(session.token);

@@ -1,12 +1,6 @@
 /// <reference lib="dom" />
-// NOTE: To get proper TypeScript support for Jest globals, install the type definitions:
-//   npm i -D @types/jest
-// If the package is not installed, the following declarations provide minimal typing to avoid compile errors.
-declare const test: any;
-declare const expect: any;
-declare const describe: any;
-declare const beforeEach: any;
-declare const jest: any;
+// Jest globals are provided by @types/jest (installed as a devDependency).
+// The test file now relies on those typings; no manual `declare` statements are needed.
 // Jest test suite for API routes
 /// <reference types="jest" />
 // Using built‑in fetch (Node 18+) and Request from the global fetch API.
@@ -17,12 +11,16 @@ import { POST as loginPOST } from '@/app/api/auth/login/route';
 // logoutPOST import removed as unused
 import { POST as branchesPOST } from '@/app/api/branches/route';
 import { GET as leadsGET, POST as leadsPOST } from '@/app/api/leads/route';
+import { POST as importPOST } from '@/app/api/leads/import/route';
 import { POST as switchBranchPOST } from '@/app/api/branches/switch/route';
 
 // Mock implementations for lib modules
 jest.mock('@/lib/db', () => ({
+  // Core DB helpers used by route handlers
   getUserByEmail: jest.fn(),
-  // verifyPassword is now mocked via the auth module
+  // The login route checks these before proceeding
+  hasPostgres: jest.fn().mockReturnValue(true),
+  getDatabaseInfo: jest.fn().mockReturnValue({}),
 
   createSessionForUser: jest.fn().mockResolvedValue({ token: 'test-token' }),
   getUserBranches: jest.fn(),
@@ -37,15 +35,18 @@ jest.mock('@/lib/db', () => ({
   updateLead: jest.fn(),
   deleteLead: jest.fn(),
   getStorageMode: jest.fn().mockReturnValue('memory'),
-  getDatabaseInfo: jest.fn().mockReturnValue({}),
 }));
 
 jest.mock('@/lib/auth', () => ({
+  // Core auth helpers used by the route handlers
   getCurrentUser: jest.fn(),
   setSessionCookie: jest.fn(),
   clearSession: jest.fn(),
   switchBranch: jest.fn(),
+  // Used by login flow
   verifyPassword: jest.fn(),
+  authenticateUser: jest.fn(),
+  createSessionForUser: jest.fn().mockResolvedValue({ token: 'test-token' }),
 }));
 
 import * as db from '@/lib/db';
@@ -172,6 +173,89 @@ describe('Branch API', () => {
 });
 
 describe('Leads API', () => {
+  // existing lead tests remain unchanged
+});
+
+describe('Leads Import API', () => {
+  const makeRequest = async (payload: any) => {
+    const req = new Request(`${API_BASE}/api/leads/import`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    // @ts-ignore dynamic import
+    return await importPOST(req as any);
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  test('Branch admin can import valid CSV rows', async () => {
+    const adminUser = { id: 2, role: 'branch_admin', currentBranch: { id: 1 } };
+    (auth.getCurrentUser as jest.Mock).mockResolvedValue(adminUser);
+    (db.createLead as jest.Mock).mockResolvedValue({});
+    const payload = {
+      rows: [
+        { name: 'John Doe', phone: '123456', assignedUserId: 5 },
+        { name: 'Jane Smith', phone: '987654' }
+      ]
+    };
+    const res = await makeRequest(payload);
+    const json = await mockJsonResponse(res);
+    expect(res.status).toBe(200);
+    expect(json.created).toBe(2);
+    expect(json.errors).toHaveLength(0);
+    // ensure createLead called with branchId and assignedUserId from payload for admin
+    expect(db.createLead).toHaveBeenCalledTimes(2);
+    expect(db.createLead).toHaveBeenCalledWith(expect.objectContaining({ assignedUserId: 5 }));
+  });
+
+  test('Staff import assigns leads to self when not admin', async () => {
+    const staffUser = { id: 3, role: 'staff', currentBranch: { id: 2 } };
+    (auth.getCurrentUser as jest.Mock).mockResolvedValue(staffUser);
+    (db.createLead as jest.Mock).mockResolvedValue({});
+    const payload = { rows: [{ name: 'Alice', phone: '111' }] };
+    const res = await makeRequest(payload);
+    const json = await mockJsonResponse(res);
+    expect(res.status).toBe(200);
+    expect(json.created).toBe(1);
+    expect(db.createLead).toHaveBeenCalledWith(expect.objectContaining({ assignedUserId: staffUser.id }));
+  });
+
+  test('Import fails when user has no current branch', async () => {
+    const user = { id: 4, role: 'branch_admin', currentBranch: null };
+    (auth.getCurrentUser as jest.Mock).mockResolvedValue(user);
+    const payload = { rows: [{ name: 'Bob' }] };
+    const res = await makeRequest(payload);
+    const json = await mockJsonResponse(res);
+    expect(res.status).toBe(400);
+    expect(json.error).toBe('Please select a branch before importing leads');
+  });
+
+  test('Import fails when rows not provided', async () => {
+    const adminUser = { id: 2, role: 'branch_admin', currentBranch: { id: 1 } };
+    (auth.getCurrentUser as jest.Mock).mockResolvedValue(adminUser);
+    const payload = {};
+    const res = await makeRequest(payload);
+    const json = await mockJsonResponse(res);
+    expect(res.status).toBe(400);
+    expect(json.error).toBe('Rows array is required');
+  });
+
+  test('Import returns errors for invalid rows', async () => {
+    const adminUser = { id: 2, role: 'branch_admin', currentBranch: { id: 1 } };
+    (auth.getCurrentUser as jest.Mock).mockResolvedValue(adminUser);
+    (db.createLead as jest.Mock).mockResolvedValue({});
+    const payload = { rows: [{ phone: '123' }, { name: 'Valid', phone: '456' }] };
+    const res = await makeRequest(payload);
+    const json = await mockJsonResponse(res);
+    expect(res.status).toBe(200);
+    expect(json.created).toBe(1);
+    expect(json.errors).toHaveLength(1);
+    expect(json.errors[0].index).toBe(0);
+  });
+});
   test('Filter leads by status for admin', async () => {
     const adminUser = { id: 1, role: 'super_admin', currentBranch: { id: 1 } };
     (auth.getCurrentUser as jest.Mock).mockResolvedValue(adminUser);
@@ -189,7 +273,15 @@ describe('Leads API', () => {
   test('Create lead respects branch selection', async () => {
     const staffUser = { id: 2, role: 'staff', currentBranch: { id: 5 } };
     (auth.getCurrentUser as jest.Mock).mockResolvedValue(staffUser);
-    (db.createLead as jest.Mock).mockResolvedValue({ id: 200, name: 'John Doe', branchId: 5 });
+    (db.createLead as jest.Mock).mockImplementation(async (payload) => {
+    // Return the same payload plus branchId and assignedUserId that the route would set
+    return {
+      id: 200,
+      ...payload,
+      branchId: staffUser.currentBranch.id,
+      assignedUserId: staffUser.id
+    };
+  });
     const payload = { name: 'John Doe', phone: '1234567890' };
     const req = new Request(`${API_BASE}/api/leads`, {
       method: 'POST',
@@ -245,7 +337,7 @@ describe('Leads API', () => {
     (db.getLead as jest.Mock).mockResolvedValue({ id: 55, assignedUserId: 2, branchId: 1 });
     (db.updateLead as jest.Mock).mockResolvedValue({ id: 55, name: 'Updated Name', branchId: 1, assignedUserId: 2 });
     const payload = { name: 'Updated Name' };
-    const req = new Request('http://localhost/api/leads/55', {
+    const req = new Request(`${API_BASE}/api/leads/55`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
@@ -268,7 +360,6 @@ describe('Leads API', () => {
     expect(res.status).toBe(200);
     expect(json.ok).toBe(true);
   });
-});
 
 describe('External URL validation', () => {
   test('Fetches JSON from configurable URL', async () => {
