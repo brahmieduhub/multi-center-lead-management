@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { bulkAssignLeads, listLeadIdsForAssignment } from "@/lib/db";
+import { bulkAssignLeads, listLeadIdsForAssignment, getUserBranches } from "@/lib/db";
 
 type Payload = {
   schoolId?: number | null;
@@ -31,13 +31,24 @@ export const POST = async (request: Request) => {
     );
   }
 
+  // Get user's accessible branches for filtering
+  const userBranches = await getUserBranches(user.id);
+  const branchIds = userBranches.map(b => b.id);
+
+  // If current branch is set and user has access to it, filter by it
+  const currentBranchId = user.currentBranch?.id;
+  const effectiveBranchIds = currentBranchId && branchIds.includes(currentBranchId)
+    ? [currentBranchId]
+    : branchIds.length > 0 ? branchIds : undefined;
+
   const leadIds = await listLeadIdsForAssignment({
     schoolId:
       typeof payload.schoolId === "number" ? payload.schoolId : undefined,
     status: (payload.status as any) || undefined,
     assignmentStatus: payload.assignmentStatus ?? "all",
     skipPositiveInteractions: payload.skipPositiveInteractions ?? false,
-    skipClosedStatus: payload.skipClosedStatus ?? false
+    skipClosedStatus: payload.skipClosedStatus ?? false,
+    branchIds: effectiveBranchIds
   });
 
   if (leadIds.length === 0) {

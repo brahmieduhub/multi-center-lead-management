@@ -37,13 +37,26 @@ export const POST = async (request: Request) => {
     }
 
     // Verify password
-    if (!verifyPassword(password, userRecord.passwordHash)) {
+    const passwordHashFormat = userRecord.passwordHash?.includes(":") ? "hashed" : "plaintext_or_invalid";
+    const passwordVerified = verifyPassword(password, userRecord.passwordHash);
+
+    if (!passwordVerified) {
+      console.error("Login failed - password verification failed:", {
+        email,
+        role: userRecord.role,
+        hashFormat: passwordHashFormat,
+        hashLength: userRecord.passwordHash?.length,
+        hashPrefix: userRecord.passwordHash?.substring(0, 20) + "..."
+      });
       return NextResponse.json({
         error: "Invalid credentials",
         debug: {
           step: "password_verification",
           userFound: true,
-          hasPasswordHash: !!userRecord.passwordHash
+          hasPasswordHash: !!userRecord.passwordHash,
+          passwordHashFormat,
+          expectedPasswordForTestUsers: userRecord.email.startsWith("staff") ? "staff123" :
+                                         userRecord.email.startsWith("admin") ? "admin123" : "unknown"
         }
       }, { status: 401 });
     }

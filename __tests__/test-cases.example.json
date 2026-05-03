@@ -1,0 +1,31 @@
+[
+  {
+    "description": "Branch admin filters leads by current branch",
+    "endpoint": "/api/leads",
+    "method": "GET",
+    "user": "branchAdmin",
+    "expectedStatus": 200
+  },
+  {
+    "description": "Staff sees only schools in their branch",
+    "endpoint": "/api/schools",
+    "method": "GET",
+    "user": "staff",
+    "expectedStatus": 200
+  },
+  {
+    "description": "Assignment API respects branch filter",
+    "endpoint": "/api/leads/assignments",
+    "method": "POST",
+    "user": "branchAdmin",
+    "payload": {
+      "schoolId": null,
+      "status": null,
+      "assignmentStatus": "all",
+      "counselorIds": [1],
+      "skipPositiveInteractions": false,
+      "skipClosedStatus": false
+    },
+    "expectedStatus": 200
+  }
+]

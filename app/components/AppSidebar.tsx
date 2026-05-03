@@ -53,7 +53,7 @@ export default function AppSidebar({ currentUser, onLogout }: AppSidebarProps) {
       : "Staff";
 
   return (
-    <aside className="fixed top-0 left-0 h-screen w-56 flex flex-col z-50" style={{ background: "#1a2744" }}>
+    <aside className="fixed top-0 left-0 h-screen w-56 flex flex-col z-50 hidden md:flex" style={{ background: "#1a2744" }}>
       {/* Logo */}
       <div className="flex items-center gap-3 px-5 py-5 border-b border-white/10">
         <img src="/images/logo.png" alt="Logo" className="h-8 w-8 rounded" />

@@ -290,6 +290,7 @@ textarea {
   border: 1px solid #e5e7eb;
   font-size: 14px;
   background: #fff;
+  color: #111827;
 }
 
 input:disabled,
@@ -689,6 +690,23 @@ th {
     background: #111827;
     border-color: #374151;
     color: #e5e7eb;
+  }
+}
+
+/* Hide scrollbar utility */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Extra small breakpoint */
+@media (min-width: 480px) {
+  .xs\:inline {
+    display: inline;
   }
 }
 

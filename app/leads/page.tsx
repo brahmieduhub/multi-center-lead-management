@@ -360,7 +360,7 @@ export default function LeadsPage() {
           )}
 
           {/* Selection action bar — only when leads are selected */}
-          {isAdmin && selectedLeadIds.length > 0 && (
+          {selectedLeadIds.length > 0 && (
             <div className="card" style={{ borderLeft: "4px solid #1f2f44" }}>
               {/* Compact bar — always visible when leads are checked */}
               <div className="actions" style={{ justifyContent: "space-between" }}>
@@ -371,7 +371,7 @@ export default function LeadsPage() {
                     className={`chip ${showAssignPanel ? "chip-active" : ""}`}
                     onClick={() => setShowAssignPanel((p) => !p)}
                   >
-                    {showAssignPanel ? "▲ Hide actions" : "▼ Assign / Add to list"}
+                    {showAssignPanel ? "▲ Hide actions" : isAdmin ? "▼ Assign / Add to list" : "▼ Add to call list"}
                   </button>
                   <button className="secondary" type="button" onClick={() => { setSelectedLeadIds([]); setShowAssignPanel(false); }}>
                     Clear
@@ -382,9 +382,9 @@ export default function LeadsPage() {
               {/* Expandable panel */}
               {showAssignPanel && (
               <div style={{ marginTop: 16 }}>
-              <div className="grid grid-2" style={{ gap: 20 }}>
-                {/* Assign panel */}
-                <div>
+              <div className={`grid ${isAdmin ? "grid-2" : ""}`} style={{ gap: 20 }}>
+                {/* Assign panel — admin only */}
+                {isAdmin && <div>
                   <div className="actions" style={{ marginBottom: 8 }}>
                     <p style={{ margin: 0, fontWeight: 600, fontSize: 14 }}>Assign to counselor</p>
                     <div className="actions" style={{ gap: 6 }}>
@@ -477,9 +477,9 @@ export default function LeadsPage() {
                   >
                     Assign {selectedLeadIds.length} leads
                   </button>
-                </div>
+                </div>}
 
-                {/* Call list panel */}
+                {/* Call list panel — available for all users */}
                 <div>
                   <p style={{ margin: "0 0 8px", fontWeight: 600, fontSize: 14 }}>Add to call list</p>
                   <select
@@ -581,8 +581,8 @@ export default function LeadsPage() {
               <h2 style={{ margin: 0 }}>
                 {loading ? "Loading..." : `${total} leads`}
               </h2>
-              {isAdmin && selectedLeadIds.length === 0 && (
-                <span className="muted" style={{ fontSize: 13 }}>Check rows to assign or add to call list</span>
+              {selectedLeadIds.length === 0 && (
+                <span className="muted" style={{ fontSize: 13 }}>Check rows to {isAdmin ? "assign or " : ""}add to call list</span>
               )}
             </div>
 
@@ -773,21 +773,19 @@ export default function LeadsPage() {
                   <table>
                     <thead>
                       <tr>
-                        {isAdmin && (
-                          <th>
-                            <input
-                              type="checkbox"
-                              checked={desktopFilteredLeads.length > 0 && desktopFilteredLeads.every((l) => selectedLeadIds.includes(l.id))}
-                              onChange={(e) => {
-                                if (e.target.checked) {
-                                  setSelectedLeadIds((prev) => Array.from(new Set([...prev, ...desktopFilteredLeads.map((l) => l.id)])));
-                                } else {
-                                  setSelectedLeadIds((prev) => prev.filter((id) => !desktopFilteredLeads.some((l) => l.id === id)));
-                                }
-                              }}
-                            />
-                          </th>
-                        )}
+                        <th>
+                          <input
+                            type="checkbox"
+                            checked={desktopFilteredLeads.length > 0 && desktopFilteredLeads.every((l) => selectedLeadIds.includes(l.id))}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setSelectedLeadIds((prev) => Array.from(new Set([...prev, ...desktopFilteredLeads.map((l) => l.id)])));
+                              } else {
+                                setSelectedLeadIds((prev) => prev.filter((id) => !desktopFilteredLeads.some((l) => l.id === id)));
+                              }
+                            }}
+                          />
+                        </th>
                         <th>Candidate</th>
                         <th>Parent</th>
                         <th>School</th>
@@ -802,7 +800,7 @@ export default function LeadsPage() {
                       {desktopFilteredLeads.length === 0 && (
                         <tr>
                           <td
-                            colSpan={isAdmin ? (listSort === "priority" ? 9 : 8) : listSort === "priority" ? 8 : 7}
+                            colSpan={listSort === "priority" ? 9 : 8}
                             className="muted"
                           >
                             No leads found.
@@ -811,15 +809,13 @@ export default function LeadsPage() {
                       )}
                       {desktopFilteredLeads.map((lead) => (
                         <tr key={lead.id}>
-                          {isAdmin && (
-                            <td>
-                              <input
-                                type="checkbox"
-                                checked={selectedLeadIds.includes(lead.id)}
-                                onChange={(e) => setSelectedLeadIds((prev) => e.target.checked ? [...prev, lead.id] : prev.filter((id) => id !== lead.id))}
-                              />
-                            </td>
-                          )}
+                          <td>
+                            <input
+                              type="checkbox"
+                              checked={selectedLeadIds.includes(lead.id)}
+                              onChange={(e) => setSelectedLeadIds((prev) => e.target.checked ? [...prev, lead.id] : prev.filter((id) => id !== lead.id))}
+                            />
+                          </td>
                           <td><strong>{lead.name}</strong></td>
                           <td>{lead.parentName ?? "—"}</td>
                           <td>{lead.schoolName ?? "—"}</td>
@@ -853,6 +849,11 @@ export default function LeadsPage() {
                       </div>
                       <div className="actions" style={{ marginTop: 8 }}>
                         <Link className="chip" href={`/leads/${lead.id}`}>View</Link>
+                        {lead.phone && (
+                          <a href={`tel:${lead.phone}`}>
+                            <span className="chip light">📞 Call</span>
+                          </a>
+                        )}
                       </div>
                     </div>
                   ))}

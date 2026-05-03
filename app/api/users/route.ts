@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createPasswordHash, getCurrentUser } from "@/lib/auth";
-import { addUserToBranch, countUsers, createUser, listUsers } from "@/lib/db";
+import { addUserToBranch, countUsers, createUser, getUserBranches, listUsers } from "@/lib/db";
 import { normalizeUserInput } from "@/lib/types";
 
 export const GET = async (request: Request) => {
@@ -17,13 +17,25 @@ export const GET = async (request: Request) => {
   const createdFrom = searchParams.get("createdFrom") ?? undefined;
   const createdTo = searchParams.get("createdTo") ?? undefined;
 
-  // super_admin with no branch selected sees all users; everyone else sees their branch only
-  const branchId =
-    user.role === "super_admin" && !user.currentBranch
-      ? undefined
-      : user.currentBranch?.id;
+  // Determine branch filter based on user role
+  let branchIds: number[] | undefined;
+  if (user.role === "super_admin") {
+    // super_admin sees all users (no branch filter) unless they have a current branch selected
+    if (user.currentBranch?.id) {
+      branchIds = [user.currentBranch.id];
+    }
+    // else: no branch filter, see all users
+  } else {
+    // branch_admin and staff: only see users from their assigned branches
+    const userBranches = await getUserBranches(user.id);
+    branchIds = userBranches.map(b => b.id);
+    if (branchIds.length === 0) {
+      // User has no branch access, return empty
+      return NextResponse.json({ data: [] });
+    }
+  }
 
-  const users = await listUsers({ name, role, createdFrom, createdTo, branchId });
+  const users = await listUsers({ name, role, createdFrom, createdTo, branchIds });
   return NextResponse.json({ data: users });
 };
 

@@ -19,6 +19,7 @@ export default function AssignmentsPage() {
   const { currentUser } = auth;
   const [schools, setSchools] = useState<School[]>([]);
   const [users, setUsers] = useState<User[]>([]);
+  const activeBranchId = currentUser?.currentBranch?.id ?? null;
   const [filters, setFilters] = useState({
     schoolId: "",
     status: "",
@@ -66,7 +67,7 @@ export default function AssignmentsPage() {
       return;
     }
     loadFilters();
-  }, [currentUser]);
+  }, [currentUser, activeBranchId]);
 
   const toggleCounselor = (id: number) => {
     setSelectedCounselors((prev) =>

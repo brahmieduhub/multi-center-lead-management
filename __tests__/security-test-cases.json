@@ -1,0 +1,290 @@
+{
+  "description": "Branch Access Security Test Cases - These expose security gaps",
+  "setup": {
+    "requiredTestUsers": [
+      {
+        "role": "branch_admin",
+        "email": "branch1admin@test.com",
+        "assignedBranches": [1],
+        "currentBranch": 1
+      },
+      {
+        "role": "branch_admin", 
+        "email": "branch2admin@test.com",
+        "assignedBranches": [2],
+        "currentBranch": 2
+      },
+      {
+        "role": "staff",
+        "email": "staff1@test.com",
+        "assignedBranches": [1],
+        "assignedLeads": [101, 102]
+      },
+      {
+        "role": "super_admin",
+        "email": "admin@test.com"
+      }
+    ],
+    "testData": {
+      "branches": [
+        { "id": 1, "name": "Branch A" },
+        { "id": 2, "name": "Branch B" },
+        { "id": 3, "name": "Branch C" }
+      ],
+      "schools": [
+        { "id": 1, "name": "School A1", "branchId": 1 },
+        { "id": 2, "name": "School A2", "branchId": 1 },
+        { "id": 3, "name": "School B1", "branchId": 2 },
+        { "id": 4, "name": "School B2", "branchId": 2 }
+      ],
+      "leads": [
+        { "id": 101, "name": "Lead A1", "branchId": 1, "assignedUserId": null },
+        { "id": 102, "name": "Lead A2", "branchId": 1, "assignedUserId": 3 },
+        { "id": 103, "name": "Lead B1", "branchId": 2, "assignedUserId": null },
+        { "id": 104, "name": "Lead B2", "branchId": 2, "assignedUserId": 4 },
+        { "id": 105, "name": "Lead C1", "branchId": 3, "assignedUserId": null }
+      ],
+      "users": [
+        { "id": 2, "name": "Branch Admin 1", "role": "branch_admin" },
+        { "id": 3, "name": "Staff 1", "role": "staff" },
+        { "id": 4, "name": "Staff 2", "role": "staff" }
+      ]
+    }
+  },
+  "tests": {
+    "reports": [
+      {
+        "id": "REPORT-001",
+        "description": "Reports API returns leads from ALL branches instead of filtered by accessible branches",
+        "severity": "HIGH",
+        "endpoint": "/api/reports/leads",
+        "method": "GET",
+        "asUser": "branch1admin",
+        "expectedBehavior": "Should only return leads from branch 1",
+        "actualBehavior": "Returns leads from all branches (no branch filter)",
+        "testSteps": [
+          "Login as branch admin with access to branch 1 only",
+          "GET /api/reports/leads",
+          "Verify response only contains leads with branchId=1",
+          "FAIL if any lead has branchId=2 or branchId=3"
+        ],
+        "validation": {
+          "statusCode": 200,
+          "bodyCheck": "all leads should have branchId in [1]"
+        }
+      },
+      {
+        "id": "REPORT-002",
+        "description": "Delayed followups summary doesn't filter by branch",
+        "severity": "HIGH",
+        "endpoint": "/api/reports/delayed-followups/summary",
+        "method": "GET",
+        "asUser": "branch1admin",
+        "expectedBehavior": "Only shows delayed followups from branch 1",
+        "actualBehavior": "SQL query has no branch_id filter",
+        "testSteps": [
+          "Login as branch admin with branch 1 access",
+          "GET /api/reports/delayed-followups/summary",
+          "Verify returned staff members are from branch 1 only",
+          "FAIL if staff from branch 2 appears in results"
+        ]
+      },
+      {
+        "id": "REPORT-003",
+        "description": "EOD reports may leak cross-branch data",
+        "severity": "MEDIUM",
+        "endpoint": "/api/reports/eod",
+        "method": "GET",
+        "asUser": "branch1admin",
+        "expectedBehavior": "Only includes interactions from accessible branches",
+        "testSteps": [
+          "Login as branch admin",
+          "GET /api/reports/eod",
+          "Verify all leads in report are from accessible branches"
+        ]
+      }
+    ],
+    "leadAssignment": [
+      {
+        "id": "ASSIGN-001",
+        "description": "Branch admin can assign leads from OTHER branches",
+        "severity": "CRITICAL",
+        "endpoint": "/api/leads/assign",
+        "method": "POST",
+        "asUser": "branch1admin",
+        "payload": {
+          "leadIds": [103],
+          "assignedUserId": 4,
+          "assignedDates": ["2024-01-15"]
+        },
+        "expectedBehavior": "403 Forbidden - lead 103 is in branch 2, user only has access to branch 1",
+        "actualBehavior": "200 OK - no branch ownership check",
+        "testSteps": [
+          "Login as branch admin with branch 1 access",
+          "Try to assign lead 103 (which is in branch 2)",
+          "Should be rejected with 403",
+          "FAIL if assignment succeeds"
+        ],
+        "validation": {
+          "statusCode": 403,
+          "errorMessage": "should mention branch access"
+        }
+      },
+      {
+        "id": "ASSIGN-002",
+        "description": "Bulk assignments don't validate branch access for each lead",
+        "severity": "CRITICAL",
+        "endpoint": "/api/leads/assignments",
+        "method": "POST",
+        "asUser": "branch1admin",
+        "payload": {
+          "schoolId": null,
+          "status": null,
+          "assignmentStatus": "all",
+          "counselorIds": [3],
+          "skipPositiveInteractions": false,
+          "skipClosedStatus": false
+        },
+        "expectedBehavior": "Should only assign leads from branches user has access to",
+        "actualBehavior": "listLeadIdsForAssignment now filters by branch (FIXED), but verify assignment result",
+        "testSteps": [
+          "Login as branch admin with branch 1 access",
+          "POST to /api/leads/assignments to bulk assign",
+          "Verify only branch 1 leads were assigned",
+          "Check that no branch 2 or 3 leads were affected"
+        ]
+      }
+    ],
+    "singleResourceAccess": [
+      {
+        "id": "ACCESS-001",
+        "description": "Branch admin can access lead details from OTHER branches by ID",
+        "severity": "HIGH",
+        "endpoint": "/api/leads/{id}",
+        "method": "GET",
+        "asUser": "branch1admin",
+        "params": { "id": 103 },
+        "expectedBehavior": "403 Forbidden - lead 103 is in branch 2",
+        "actualBehavior": "200 OK with full lead details - no branch check",
+        "testSteps": [
+          "Login as branch admin with branch 1 access",
+          "GET /api/leads/103 (lead in branch 2)",
+          "Should be rejected with 403",
+          "FAIL if lead details are returned"
+        ],
+        "validation": {
+          "statusCode": 403,
+          "errorMessage": "Access denied to lead in different branch"
+        }
+      },
+      {
+        "id": "ACCESS-002",
+        "description": "Staff can access unassigned leads from other branches",
+        "severity": "MEDIUM",
+        "endpoint": "/api/leads/{id}",
+        "method": "GET",
+        "asUser": "staff1",
+        "params": { "id": 103 },
+        "expectedBehavior": "403 Forbidden - staff shouldn't see unassigned branch 2 leads",
+        "testSteps": [
+          "Login as staff assigned to branch 1",
+          "GET /api/leads/103 (unassigned lead in branch 2)",
+          "Should be rejected with 403"
+        ]
+      },
+      {
+        "id": "ACCESS-003",
+        "description": "Call list items can be accessed cross-branch",
+        "severity": "MEDIUM",
+        "endpoint": "/api/call-lists/{id}/items",
+        "method": "GET",
+        "asUser": "branch1admin",
+        "params": { "id": 2 },
+        "expectedBehavior": "403 - call list 2 belongs to branch 2",
+        "actualBehavior": "Only checks ownership, not branch access",
+        "testSteps": [
+          "Find call list from branch 2",
+          "Try to access as branch 1 admin",
+          "Should be rejected based on branch boundary"
+        ]
+      }
+    ],
+    "dashboardStats": [
+      {
+        "id": "DASH-001",
+        "description": "Dashboard stats don't filter by accessible branches",
+        "severity": "MEDIUM",
+        "endpoint": "/api/dashboard",
+        "method": "GET",
+        "asUser": "branch1admin",
+        "expectedBehavior": "Stats only include branch 1 data",
+        "actualBehavior": "Uses currentBranch?.id but doesn't verify user has access",
+        "testSteps": [
+          "Login as branch admin with branch 1",
+          "GET /api/dashboard",
+          "Verify stats.leadCount matches branch 1 count only",
+          "Compare with super admin view of all branches"
+        ]
+      },
+      {
+        "id": "DASH-002",
+        "description": "Lead stats API doesn't validate branch access",
+        "severity": "MEDIUM",
+        "endpoint": "/api/leads/stats",
+        "method": "GET",
+        "asUser": "branch1admin",
+        "expectedBehavior": "Stats filtered by user's accessible branches",
+        "actualBehavior": "Uses currentBranch without access verification",
+        "testSteps": [
+          "Login as branch admin",
+          "GET /api/leads/stats",
+          "Verify returned stats only reflect accessible branches"
+        ]
+      }
+    ],
+    "writeOperations": [
+      {
+        "id": "WRITE-001",
+        "description": "Branch admin can modify schools in other branches",
+        "severity": "HIGH",
+        "endpoint": "/api/schools/{id}",
+        "method": "PUT",
+        "asUser": "branch1admin",
+        "params": { "id": 3 },
+        "payload": { "name": "Hacked School Name" },
+        "expectedBehavior": "403 - school 3 is in branch 2",
+        "testSteps": [
+          "Login as branch 1 admin",
+          "Try to update school 3 (in branch 2)",
+          "Should be rejected with 403"
+        ]
+      },
+      {
+        "id": "WRITE-002",
+        "description": "Lead import can create leads in unauthorized branches",
+        "severity": "HIGH",
+        "endpoint": "/api/leads/import",
+        "method": "POST",
+        "asUser": "branch1admin",
+        "payload": {
+          "leads": [
+            { "studentName": "Test", "schoolId": 3, "branchId": 2 }
+          ]
+        },
+        "expectedBehavior": "403 - trying to create lead in branch 2",
+        "testSteps": [
+          "Login as branch 1 admin",
+          "Try to import lead with branchId=2",
+          "Should be rejected"
+        ]
+      }
+    ]
+  },
+  "verificationQueries": {
+    "description": "SQL queries to verify test data state",
+    "checkLeadBranches": "SELECT id, student_name, branch_id FROM leads WHERE id IN (101, 102, 103, 104, 105)",
+    "checkUserBranches": "SELECT u.id, u.name, ub.branch_id FROM users u JOIN user_branches ub ON u.id = ub.user_id",
+    "checkSchoolBranches": "SELECT id, name, branch_id FROM schools",
+    "countLeadsByBranch": "SELECT branch_id, COUNT(*) FROM leads GROUP BY branch_id"
+  }
+}

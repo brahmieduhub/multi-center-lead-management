@@ -141,21 +141,23 @@ export default function ImportLeadsPage() {
 
           <div className="card">
             <h2 style={{ marginTop: 0 }}>Upload File</h2>
-            <div style={{ marginBottom: 16 }}>
-              <label>Assign all imported leads to</label>
-              <select
-                value={importAssignUserId ?? ""}
-                onChange={(e) => setImportAssignUserId(e.target.value ? Number(e.target.value) : null)}
-                style={{ maxWidth: 320 }}
-              >
-                <option value="">Leave unassigned (use CSV value if present)</option>
-                {users.map((user) => (
-                  <option key={user.id} value={user.id}>
-                    {user.name} ({user.role === "staff" ? "counselor" : user.role})
-                  </option>
-                ))}
-              </select>
-            </div>
+            {isAdmin && (
+              <div style={{ marginBottom: 16 }}>
+                <label>Assign all imported leads to</label>
+                <select
+                  value={importAssignUserId ?? ""}
+                  onChange={(e) => setImportAssignUserId(e.target.value ? Number(e.target.value) : null)}
+                  style={{ maxWidth: 320 }}
+                >
+                  <option value="">Leave unassigned (use CSV value if present)</option>
+                  {users.map((user) => (
+                    <option key={user.id} value={user.id}>
+                      {user.name} ({user.role === "staff" ? "counselor" : user.role})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <input
               type="file"
               accept=".csv,text/csv"

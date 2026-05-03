@@ -9,9 +9,8 @@ export async function GET() {
   }
 
   try {
-    // Super admins and branch admins get all branches for selection,
-    // staff only see their assigned branches
-    const branches = (user.role === "super_admin" || user.role === "branch_admin")
+    // Super admins see all branches, everyone else sees only their assigned branches
+    const branches = user.role === "super_admin"
       ? await listBranches()
       : await getUserBranches(user.id);
 

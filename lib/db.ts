@@ -1323,6 +1323,7 @@ export const listLeadIdsForAssignment = async (filters: {
   assignmentStatus?: AssignmentStatus;
   skipPositiveInteractions?: boolean;
   skipClosedStatus?: boolean;
+  branchIds?: number[];
 }): Promise<number[]> => {
   const assignmentStatus = filters.assignmentStatus ?? "all";
   const skipPositive = filters.skipPositiveInteractions ?? false;
@@ -1340,6 +1341,9 @@ export const listLeadIdsForAssignment = async (filters: {
 
     return store.leads
       .filter((lead) => {
+        if (filters.branchIds && filters.branchIds.length > 0 && !filters.branchIds.includes(lead.branchId)) {
+          return false;
+        }
         if (filters.schoolId && lead.schoolId !== filters.schoolId) {
           return false;
         }
@@ -1372,6 +1376,13 @@ export const listLeadIdsForAssignment = async (filters: {
 
   const conditions: string[] = [];
   const values: Array<string | number> = [];
+
+  // Filter by multiple branch IDs (user's accessible branches)
+  if (filters.branchIds && filters.branchIds.length > 0) {
+    const branchPlaceholders = filters.branchIds.map((_, i) => `$${values.length + i + 1}`).join(', ');
+    values.push(...filters.branchIds);
+    conditions.push(`branch_id IN (${branchPlaceholders})`);
+  }
 
   if (filters.schoolId) {
     values.push(filters.schoolId);
@@ -3009,6 +3020,7 @@ type UserFilters = {
   createdFrom?: string;
   createdTo?: string;
   branchId?: number;
+  branchIds?: number[]; // For filtering by multiple branches (e.g., branch_admin's assigned branches)
 };
 
 export const listUsers = async (filters: UserFilters = {}): Promise<User[]> => {
@@ -3035,7 +3047,13 @@ export const listUsers = async (filters: UserFilters = {}): Promise<User[]> => {
   const conditions: string[] = [];
   const values: Array<string | number | UserRole> = [];
 
-  if (filters.branchId) {
+  if (filters.branchIds && filters.branchIds.length > 0) {
+    // Filter by multiple branch IDs (for branch_admin with multiple assigned branches)
+    const branchPlaceholders = filters.branchIds.map((_, i) => `$${values.length + i + 1}`).join(", ");
+    values.push(...filters.branchIds);
+    conditions.push(`u.id IN (SELECT user_id FROM user_branches WHERE branch_id IN (${branchPlaceholders}))`);
+  } else if (filters.branchId) {
+    // Single branch ID filter (backward compatibility)
     values.push(filters.branchId);
     conditions.push(`u.id IN (SELECT user_id FROM user_branches WHERE branch_id = $${values.length})`);
   }

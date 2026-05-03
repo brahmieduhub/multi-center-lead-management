@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   TrendingUp,
   TrendingDown,
@@ -102,6 +103,15 @@ const PRIORITY_COLORS = [
 /* ─── Page ─── */
 export default function DashboardPage() {
   const { currentUser } = useAuth();
+  const router = useRouter();
+
+  // Redirect staff to their specific dashboard
+  useEffect(() => {
+    if (currentUser?.role === "staff") {
+      router.replace("/dashboard/staff");
+    }
+  }, [currentUser, router]);
+
   const branchId = currentUser?.currentBranch?.id ?? null;
   const [data, setData] = useState<DashboardStats | null>(null);
   const [counselorStats, setCounselorStats] = useState<UserLeadStats[]>([]);

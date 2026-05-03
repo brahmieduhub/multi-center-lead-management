@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createLead, createSchool, createUser, upsertBranch, addUserToBranch, hasPostgres } from "@/lib/db";
+import { createLead, createSchool, createUser, updateUser, upsertBranch, addUserToBranch, hasPostgres, getUserByEmail } from "@/lib/db";
 import { createPasswordHash } from "@/lib/auth";
 
 // ── Branches ────────────────────────────────────────────────────────────────
@@ -95,18 +95,22 @@ export const POST = async () => {
     }
 
     // ── 2. Super admin (sees all branches, no branch assignment needed) ─────
-    let superAdmin;
-    try {
-      superAdmin = await createUser({
-        name: "Super Admin",
-        email: "superadmin@test.com",
-        passwordHash: createPasswordHash("admin123"),
-        role: "super_admin",
-      });
-      results.users++;
-      log.push(`Created super_admin: superadmin@test.com / admin123`);
-    } catch (e: any) {
-      throw new Error(`Step 2 (super admin) failed: ${e?.message}`);
+    let superAdmin: { id: number } | null = await getUserByEmail("superadmin@test.com");
+    if (!superAdmin) {
+      try {
+        superAdmin = await createUser({
+          name: "Super Admin",
+          email: "superadmin@test.com",
+          passwordHash: createPasswordHash("admin123"),
+          role: "super_admin",
+        });
+        results.users++;
+        log.push(`Created super_admin: superadmin@test.com / admin123`);
+      } catch (e: any) {
+        throw new Error(`Step 2 (super admin) failed: ${e?.message}`);
+      }
+    } else {
+      log.push(`Found existing super_admin: superadmin@test.com`);
     }
 
     // ── 3. Branch admins + staff per branch ────────────────────────────────
@@ -118,29 +122,47 @@ export const POST = async () => {
         const slug = b.code.toLowerCase();
 
         // Branch admin
-        const branchAdmin = await createUser({
-          name: `${b.name} Admin`,
-          email: `admin.${slug}@test.com`,
-          passwordHash: createPasswordHash("admin123"),
-          role: "branch_admin",
-        });
-        await addUserToBranch(branchAdmin.id, branchId);
-        results.users++;
-        log.push(`Created branch_admin: admin.${slug}@test.com / admin123  →  ${b.name}`);
+        let branchAdmin: { id: number } | null = await getUserByEmail(`admin.${slug}@test.com`);
+        if (!branchAdmin) {
+          branchAdmin = await createUser({
+            name: `${b.name} Admin`,
+            email: `admin.${slug}@test.com`,
+            passwordHash: createPasswordHash("admin123"),
+            role: "branch_admin",
+          });
+          await addUserToBranch(branchAdmin.id, branchId);
+          results.users++;
+          log.push(`Created branch_admin: admin.${slug}@test.com / admin123  →  ${b.name}`);
+        } else {
+          log.push(`Found existing branch_admin: admin.${slug}@test.com  →  ${b.name}`);
+        }
 
         // 2 staff members
         const staff: { id: number }[] = [];
         for (let i = 1; i <= 2; i++) {
-          const s = await createUser({
-            name: `${b.name} Staff ${i}`,
-            email: `staff${i}.${slug}@test.com`,
-            passwordHash: createPasswordHash("staff123"),
-            role: "staff",
-          });
-          await addUserToBranch(s.id, branchId);
+          const staffEmail = `staff${i}.${slug}@test.com`;
+          let s: { id: number } | null = await getUserByEmail(staffEmail);
+          if (!s) {
+            s = await createUser({
+              name: `${b.name} Staff ${i}`,
+              email: staffEmail,
+              passwordHash: createPasswordHash("staff123"),
+              role: "staff",
+            });
+            await addUserToBranch(s.id, branchId);
+            results.users++;
+            log.push(`Created staff:        staff${i}.${slug}@test.com / staff123  →  ${b.name}`);
+          } else {
+            // Reset password for existing staff to ensure it's correct
+            await updateUser(s.id, {
+              name: s.name || `${b.name} Staff ${i}`,
+              email: staffEmail,
+              role: "staff",
+              passwordHash: createPasswordHash("staff123"),
+            });
+            log.push(`Updated staff password: staff${i}.${slug}@test.com / staff123  →  ${b.name}`);
+          }
           staff.push(s);
-          results.users++;
-          log.push(`Created staff:        staff${i}.${slug}@test.com / staff123  →  ${b.name}`);
         }
 
         // Schools

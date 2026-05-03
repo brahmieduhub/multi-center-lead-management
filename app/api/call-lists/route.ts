@@ -36,10 +36,43 @@ export const POST = async (request: Request) => {
     return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   }
 
-  // Validate branch selection
-  if (!user.currentBranch) {
+  // Get user's accessible branches
+  const userBranches = await getUserBranches(user.id);
+  const branchIds = (userBranches || []).map(b => b.id);
+
+  // If user has no branch access, they can't create call lists
+  if (branchIds.length === 0) {
     return NextResponse.json(
-      { error: "Please select a branch before creating a call list" },
+      { error: "You don't have access to any branches" },
+      { status: 403 }
+    );
+  }
+
+  // Determine which branch to use:
+  // 1. Use currentBranch if set and user has access
+  // 2. If only one accessible branch, use that automatically
+  // 3. Otherwise require explicit branch selection
+  let targetBranchId: number;
+  const currentBranchId = user.currentBranch?.id;
+
+  console.log('[call-lists POST] User:', user.id, 'Role:', user.role, 'CurrentBranch:', currentBranchId, 'AccessibleBranches:', branchIds);
+
+  if (currentBranchId && branchIds.includes(currentBranchId)) {
+    targetBranchId = currentBranchId;
+    console.log('[call-lists POST] Using current branch:', targetBranchId);
+  } else if (branchIds.length === 1) {
+    targetBranchId = branchIds[0];
+    console.log('[call-lists POST] Using single accessible branch:', targetBranchId);
+  } else if (branchIds.length === 0) {
+    console.log('[call-lists POST] No accessible branches');
+    return NextResponse.json(
+      { error: "You don't have access to any branches" },
+      { status: 403 }
+    );
+  } else {
+    console.log('[call-lists POST] Multiple branches, none selected. Branches:', branchIds, 'CurrentBranch:', currentBranchId);
+    return NextResponse.json(
+      { error: `Please select a branch before creating a call list. You have access to: ${branchIds.join(', ')}` },
       { status: 400 }
     );
   }
@@ -61,9 +94,9 @@ export const POST = async (request: Request) => {
       name: name.trim(),
       userId: targetUserId,
       createdById: user.id,
-      branchId: user.currentBranch.id
+      branchId: targetBranchId
     });
-    return NextResponse.json({ data: callList });
+    return NextResponse.json({ data: callList }, { status: 201 });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Failed to create call list" },
