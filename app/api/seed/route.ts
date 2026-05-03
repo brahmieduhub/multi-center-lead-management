@@ -138,10 +138,10 @@ export const POST = async () => {
         }
 
         // 2 staff members
-        const staff: { id: number }[] = [];
+        const staff: { id: number; name: string }[] = [];
         for (let i = 1; i <= 2; i++) {
           const staffEmail = `staff${i}.${slug}@test.com`;
-          let s: { id: number } | null = await getUserByEmail(staffEmail);
+          let s: { id: number; name: string } | null = await getUserByEmail(staffEmail);
           if (!s) {
             s = await createUser({
               name: `${b.name} Staff ${i}`,
