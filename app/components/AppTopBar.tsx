@@ -56,8 +56,8 @@ export default function AppTopBar({ currentUser, onBranchSwitch, onLogout, isMob
       .then((r) => r.json())
       .then((d) => {
         setBranches(d.branches ?? []);
-        // Auto-select first branch for staff without currentBranch
-        if (currentUser.role === "staff" && !currentUser.currentBranch && d.branches?.length > 0) {
+        // Auto-select first branch for non-super-admin users without currentBranch
+        if (currentUser.role !== "super_admin" && !currentUser.currentBranch && d.branches?.length > 0) {
           handleBranchSwitch(d.branches[0].id.toString());
         }
       })
@@ -66,9 +66,13 @@ export default function AppTopBar({ currentUser, onBranchSwitch, onLogout, isMob
 
   if (!currentUser) return null;
 
-  const accessibleItems = navItems.filter((item) =>
-    item.roles.includes(currentUser.role)
-  );
+  const accessibleItems = navItems
+    .filter((item) => item.roles.includes(currentUser.role))
+    .map((item) =>
+      currentUser.role === "staff" && item.href === "/call-lists"
+        ? { ...item, href: "/call-lists/my" }
+        : item
+    );
 
   const roleLabel =
     currentUser.role === "super_admin"

@@ -71,7 +71,13 @@ export const POST = async (request: Request) => {
     const session = await createSessionForUser(user.id);
     await setSessionCookie(session.token);
 
-    return NextResponse.json({ data: user });
+    return NextResponse.json({
+      data: {
+        ...user,
+        accessibleBranches: session.accessibleBranches,
+        currentBranch: session.currentBranch
+      }
+    });
   } catch (error: any) {
     console.error("Login error:", error);
     return NextResponse.json({

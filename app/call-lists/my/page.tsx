@@ -17,6 +17,7 @@ export default function MyCallListPage() {
   const [phoneFilter, setPhoneFilter] = useState("");
   const [schoolFilter, setSchoolFilter] = useState("");
   const [schools, setSchools] = useState<School[]>([]);
+  const activeBranchId = currentUser?.currentBranch?.id ?? null;
 
   const loadSchools = async () => {
     const response = await fetch("/api/schools");
@@ -81,7 +82,19 @@ export default function MyCallListPage() {
       loadMyCallList();
       loadSchools();
     }
-  }, [currentUser]);
+  }, [currentUser, activeBranchId]);
+
+  useEffect(() => {
+    if (!currentUser) return;
+
+    const refreshOnFocus = () => {
+      loadMyCallList();
+      loadSchools();
+    };
+
+    window.addEventListener("focus", refreshOnFocus);
+    return () => window.removeEventListener("focus", refreshOnFocus);
+  }, [currentUser, activeBranchId]);
 
   if (!currentUser) {
     return <AuthCard auth={auth} />;

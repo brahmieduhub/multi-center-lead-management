@@ -17,6 +17,7 @@ export default function CallListsPage() {
   const [selectedList, setSelectedList] = useState<(CallList & { items?: CallListItem[] }) | null>(null);
   const [nameFilter, setNameFilter] = useState("");
   const [phoneFilter, setPhoneFilter] = useState("");
+  const activeBranchId = currentUser?.currentBranch?.id ?? null;
 
   const loadCallLists = async () => {
     if (!currentUser) return;
@@ -118,7 +119,18 @@ export default function CallListsPage() {
     if (currentUser) {
       loadCallLists();
     }
-  }, [currentUser]);
+  }, [currentUser, activeBranchId]);
+
+  useEffect(() => {
+    if (!currentUser) return;
+
+    const refreshOnFocus = () => {
+      loadCallLists();
+    };
+
+    window.addEventListener("focus", refreshOnFocus);
+    return () => window.removeEventListener("focus", refreshOnFocus);
+  }, [currentUser, activeBranchId]);
 
   if (!currentUser) {
     return <AuthCard auth={auth} />;

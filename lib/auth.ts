@@ -4,6 +4,7 @@ import {
   createSession,
   deleteSession,
   getSessionUser,
+  getUserById,
   getUserByEmail,
   getUserBranches,
   updateSessionBranch,
@@ -50,8 +51,18 @@ export const createSessionForUser = async (userId: number) => {
   const expiresAt = new Date(
     Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000
   ).toISOString();
-  await createSession({ userId, tokenHash: hashToken(token), expiresAt });
-  return { token, expiresAt };
+  const user = await getUserById(userId);
+  const accessibleBranches = await getUserBranches(userId);
+  const currentBranch =
+    user && user.role !== "super_admin" ? accessibleBranches[0] ?? null : null;
+
+  await createSession({
+    userId,
+    tokenHash: hashToken(token),
+    expiresAt,
+    currentBranchId: currentBranch?.id ?? null
+  });
+  return { token, expiresAt, currentBranch, accessibleBranches };
 };
 
 export const clearSession = async () => {

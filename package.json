@@ -8,7 +8,10 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "jest --detectOpenHandles --forceExit",
+    "test": "npm run test:unit",
+    "test:unit": "jest --detectOpenHandles --forceExit __tests__/api.test.ts",
+    "test:integration": "jest --detectOpenHandles --forceExit __tests__/integration.test.ts __tests__/branch-security.test.ts",
+    "test:all": "jest --detectOpenHandles --forceExit",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage"
   },

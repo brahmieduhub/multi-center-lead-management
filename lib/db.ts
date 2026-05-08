@@ -838,7 +838,19 @@ export const getBranchStats = async (id: number): Promise<{ userCount: number; l
 };
 
 export const getUserBranches = async (userId: number): Promise<Branch[]> => {
-  if (!hasPostgres()) return [];
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    const user = store.users.find((item) => item.id === userId);
+    if (user?.role === "super_admin") {
+      return [...store.branches].sort((a, b) => a.name.localeCompare(b.name));
+    }
+
+    return store.userBranches
+      .filter((item) => item.userId === userId)
+      .map((item) => store.branches.find((branch) => branch.id === item.branchId))
+      .filter((branch): branch is Branch => branch != null)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
 
   await ensureTable();
   const pool = getPool();
@@ -3269,6 +3281,7 @@ export const createSession = async (input: {
   userId: number;
   tokenHash: string;
   expiresAt: string;
+  currentBranchId?: number | null;
 }) => {
   if (!hasPostgres()) {
     const store = getMemoryStore();
@@ -3277,7 +3290,7 @@ export const createSession = async (input: {
       userId: input.userId,
       tokenHash: input.tokenHash,
       expiresAt: input.expiresAt,
-      currentBranchId: null,
+      currentBranchId: input.currentBranchId ?? null,
     };
     store.sessions.push(record);
     return record;
@@ -3290,10 +3303,10 @@ export const createSession = async (input: {
   }
   await pool.query(
     `
-    INSERT INTO user_sessions (user_id, token_hash, expires_at)
-    VALUES ($1, $2, $3);
+    INSERT INTO user_sessions (user_id, token_hash, expires_at, current_branch_id)
+    VALUES ($1, $2, $3, $4);
   `,
-    [input.userId, input.tokenHash, input.expiresAt]
+    [input.userId, input.tokenHash, input.expiresAt, input.currentBranchId ?? null]
   );
 };
 
@@ -3315,7 +3328,18 @@ export const getSessionUser = async (
       .filter(ub => ub.userId === user.id)
       .map(ub => store.branches.find(b => b.id === ub.branchId))
       .filter((b): b is Branch => b != null);
-    return { ...safeUser, currentBranch, accessibleBranches };
+    const accessibleIds = accessibleBranches.map((branch) => branch.id);
+    if (currentBranch && !accessibleIds.includes(currentBranch.id)) {
+      session.currentBranchId = user.role !== "super_admin"
+        ? accessibleBranches[0]?.id ?? null
+        : null;
+    } else if (!currentBranch && user.role !== "super_admin" && accessibleBranches.length > 0) {
+      session.currentBranchId = accessibleBranches[0].id;
+    }
+    const selectedBranch = session.currentBranchId != null
+      ? (store.branches.find(b => b.id === session.currentBranchId) ?? null)
+      : null;
+    return { ...safeUser, currentBranch: selectedBranch, accessibleBranches };
   }
 
   await ensureTable();
@@ -3368,6 +3392,13 @@ export const getSessionUser = async (
     currentBranch = accessibleBranches[0] || null;
     // Update session in background
     updateSessionBranch(row.token_hash, currentBranch?.id || null).catch(() => {});
+  }
+
+  // If no branch is currently selected for a non-super-admin user, default to the first accessible branch.
+  if (!currentBranch && user.role !== 'super_admin' && accessibleBranches.length > 0) {
+    currentBranch = accessibleBranches[0];
+    console.log(`[getSessionUser] Defaulting branch to ${currentBranch.id}`);
+    updateSessionBranch(row.token_hash, currentBranch.id).catch(() => {});
   }
 
   return {

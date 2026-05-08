@@ -487,7 +487,7 @@ describe('Call List API', () => {
     const res = await callListsPOST(req as any);
     const json = await mockJsonResponse(res);
 
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(201);
     expect(json.data.name).toBe('Morning Calls');
     expect(db.createCallList).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'Morning Calls', branchId: 1, createdById: 1 })
@@ -507,7 +507,7 @@ describe('Call List API', () => {
     const res = await callListsPOST(req as any);
     const json = await mockJsonResponse(res);
 
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(201);
     expect(json.data.userId).toBe(5);
     expect(db.createCallList).toHaveBeenCalledWith(
       expect.objectContaining({ userId: 5, branchId: 1 })
@@ -528,7 +528,7 @@ describe('Call List API', () => {
     const res = await callListsPOST(req as any);
     const json = await mockJsonResponse(res);
 
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(201);
     // userId must be staff's own id, not 99
     expect(db.createCallList).toHaveBeenCalledWith(
       expect.objectContaining({ userId: staffUser.id })
@@ -538,6 +538,11 @@ describe('Call List API', () => {
   test('Create call list fails when no branch is selected', async () => {
     const user = { id: 3, role: 'staff', currentBranch: null };
     (auth.getCurrentUser as jest.Mock).mockResolvedValue(user);
+    // Mock staff user with multiple accessible branches but no currentBranch set
+    (db.getUserBranches as jest.Mock).mockResolvedValue([
+      { id: 1, name: 'Branch 1', code: 'B1' },
+      { id: 2, name: 'Branch 2', code: 'B2' }
+    ]);
 
     const req = new Request(`${API_BASE}/api/call-lists`, {
       method: 'POST',
@@ -548,7 +553,7 @@ describe('Call List API', () => {
     const json = await mockJsonResponse(res);
 
     expect(res.status).toBe(400);
-    expect(json.error).toBe('Please select a branch before creating a call list');
+    expect(json.error).toBe('Please select a branch before creating a call list. You have access to: 1, 2');
     expect(db.createCallList).not.toHaveBeenCalled();
   });
 

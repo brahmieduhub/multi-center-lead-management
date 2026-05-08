@@ -41,9 +41,13 @@ export default function AppSidebar({ currentUser, onLogout }: AppSidebarProps) {
 
   if (!currentUser) return null;
 
-  const accessibleItems = navItems.filter((item) =>
-    item.roles.includes(currentUser.role)
-  );
+  const accessibleItems = navItems
+    .filter((item) => item.roles.includes(currentUser.role))
+    .map((item) =>
+      currentUser.role === "staff" && item.href === "/call-lists"
+        ? { ...item, href: "/call-lists/my" }
+        : item
+    );
 
   const roleLabel =
     currentUser.role === "super_admin"
