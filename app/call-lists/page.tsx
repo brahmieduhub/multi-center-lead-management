@@ -205,74 +205,112 @@ export default function CallListsPage() {
           <p className="muted">No call lists yet. Create one above or add leads from the Leads page.</p>
         )}
         {callLists.length > 0 && (
-          <div className="table-wrapper">
-            <table>
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Progress</th>
-                  <th>Status</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {callLists.map((list) => (
-                  <tr key={list.id}>
-                    <td>
-                      <button
-                        className="chip light"
-                        onClick={() => loadCallListDetails(list.id)}
-                      >
-                        {list.name}
-                      </button>
-                    </td>
-                    <td>
-                      {list.completedCount ?? 0} / {list.itemCount ?? 0}
-                    </td>
-                    <td>
-                      {list.isActive ? (
-                        <span className="status-pill in-progress">Active</span>
-                      ) : (
-                        <span className="status-pill new">Inactive</span>
-                      )}
-                    </td>
-                    <td>
-                      <div className="actions">
-                        {(list.itemCount ?? 0) > 0 && (
-                          <button
-                            className="chip active orange"
-                            onClick={() => handleStartCalling(list)}
-                          >
-                            Start Calling
-                          </button>
-                        )}
-                        {!list.isActive && (
+          <>
+            <div className="desktop-only">
+              <div className="table-wrapper">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Progress</th>
+                      <th>Status</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {callLists.map((list) => (
+                      <tr key={list.id}>
+                        <td>
                           <button
                             className="chip light"
-                            onClick={() => handleSetActive(list.id)}
+                            onClick={() => loadCallListDetails(list.id)}
                           >
-                            Set Active
+                            {list.name}
                           </button>
-                        )}
-                        <button
-                          className="chip light"
-                          onClick={() => handleClearItems(list.id)}
-                        >
-                          Clear
-                        </button>
-                        <button
-                          className="chip light"
-                          onClick={() => handleDeleteList(list.id)}
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                        </td>
+                        <td>
+                          {list.completedCount ?? 0} / {list.itemCount ?? 0}
+                        </td>
+                        <td>
+                          {list.isActive ? (
+                            <span className="status-pill in-progress">Active</span>
+                          ) : (
+                            <span className="status-pill new">Inactive</span>
+                          )}
+                        </td>
+                        <td>
+                          <div className="actions">
+                            {(list.itemCount ?? 0) > 0 && (
+                              <button
+                                className="chip active orange"
+                                onClick={() => handleStartCalling(list)}
+                              >
+                                Start Calling
+                              </button>
+                            )}
+                            {!list.isActive && (
+                              <button
+                                className="chip light"
+                                onClick={() => handleSetActive(list.id)}
+                              >
+                                Set Active
+                              </button>
+                            )}
+                            <button
+                              className="chip light"
+                              onClick={() => handleClearItems(list.id)}
+                            >
+                              Clear
+                            </button>
+                            <button
+                              className="chip light"
+                              onClick={() => handleDeleteList(list.id)}
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div className="mobile-list">
+              {callLists.map((list) => (
+                <div className="mobile-card" key={list.id}>
+                  <div className="mobile-card-title">{list.name}</div>
+                  <div className="mobile-card-row">
+                    <span>{list.completedCount ?? 0} / {list.itemCount ?? 0}</span>
+                    <span className={`status-pill ${list.isActive ? "in-progress" : "new"}`}>
+                      {list.isActive ? "Active" : "Inactive"}
+                    </span>
+                  </div>
+                  <div className="actions" style={{ marginTop: 8, flexWrap: "wrap" }}>
+                    <button className="chip light" onClick={() => loadCallListDetails(list.id)}>
+                      View
+                    </button>
+                    {(list.itemCount ?? 0) > 0 && (
+                      <button className="chip active orange" onClick={() => handleStartCalling(list)}>
+                        Call
+                      </button>
+                    )}
+                    {!list.isActive && (
+                      <button className="chip light" onClick={() => handleSetActive(list.id)}>
+                        Set Active
+                      </button>
+                    )}
+                    <button className="chip light" onClick={() => handleClearItems(list.id)}>
+                      Clear
+                    </button>
+                    <button className="chip light" onClick={() => handleDeleteList(list.id)}>
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
         )}
       </div>
 
@@ -310,48 +348,81 @@ export default function CallListsPage() {
           </div>
           
           {selectedList.items && selectedList.items.length > 0 ? (
-            <div className="table-wrapper" style={{ marginTop: 16 }}>
-              <table>
-                <thead>
-                  <tr>
-                    <th>#</th>
-                    <th>Lead</th>
-                    <th>Phone</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {selectedList.items
-                    .filter((item) => {
-                      const matchesName = nameFilter
-                        ? (item.leadName ?? "").toLowerCase().includes(nameFilter.toLowerCase())
-                        : true;
-                      const matchesPhone = phoneFilter
-                        ? (item.leadPhone ?? "").replace(/\s/g, "").includes(phoneFilter.replace(/\s/g, ""))
-                        : true;
-                      return matchesName && matchesPhone;
-                    })
-                    .map((item) => (
-                    <tr key={item.id}>
-                      <td>{item.sequence}</td>
-                      <td>
-                        <Link href={`/leads/${item.leadId}`} className="chip light">
-                          {item.leadName ?? `Lead #${item.leadId}`}
+            <>
+              <div className="desktop-only">
+                <div className="table-wrapper" style={{ marginTop: 16 }}>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>#</th>
+                        <th>Lead</th>
+                        <th>Phone</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {selectedList.items
+                        .filter((item) => {
+                          const matchesName = nameFilter
+                            ? (item.leadName ?? "").toLowerCase().includes(nameFilter.toLowerCase())
+                            : true;
+                          const matchesPhone = phoneFilter
+                            ? (item.leadPhone ?? "").replace(/\s/g, "").includes(phoneFilter.replace(/\s/g, ""))
+                            : true;
+                          return matchesName && matchesPhone;
+                        })
+                        .map((item) => (
+                          <tr key={item.id}>
+                            <td>{item.sequence}</td>
+                            <td>
+                              <Link href={`/leads/${item.leadId}`} className="chip light">
+                                {item.leadName ?? `Lead #${item.leadId}`}
+                              </Link>
+                            </td>
+                            <td>{item.leadPhone ?? "—"}</td>
+                            <td>
+                              {item.status === "done" ? (
+                                <span className="status-pill closed">Done</span>
+                              ) : (
+                                <span className="status-pill new">Pending</span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              <div className="mobile-list">
+                {selectedList.items
+                  .filter((item) => {
+                    const matchesName = nameFilter
+                      ? (item.leadName ?? "").toLowerCase().includes(nameFilter.toLowerCase())
+                      : true;
+                    const matchesPhone = phoneFilter
+                      ? (item.leadPhone ?? "").replace(/\s/g, "").includes(phoneFilter.replace(/\s/g, ""))
+                      : true;
+                    return matchesName && matchesPhone;
+                  })
+                  .map((item) => (
+                    <div className="mobile-card" key={item.id}>
+                      <div className="mobile-card-title">{item.leadName ?? `Lead #${item.leadId}`}</div>
+                      <div className="muted">{item.leadPhone ?? "—"}</div>
+                      <div className="mobile-card-row">
+                        <span>{item.sequence}</span>
+                        <span className={`status-pill ${item.status === "done" ? "closed" : "new"}`}>
+                          {item.status === "done" ? "Done" : "Pending"}
+                        </span>
+                      </div>
+                      <div className="actions" style={{ marginTop: 8 }}>
+                        <Link className="chip" href={`/leads/${item.leadId}`}>
+                          View
                         </Link>
-                      </td>
-                      <td>{item.leadPhone ?? "—"}</td>
-                      <td>
-                        {item.status === "done" ? (
-                          <span className="status-pill closed">Done</span>
-                        ) : (
-                          <span className="status-pill new">Pending</span>
-                        )}
-                      </td>
-                    </tr>
+                      </div>
+                    </div>
                   ))}
-                </tbody>
-              </table>
-            </div>
+              </div>
+            </>
           ) : (
             <p className="muted" style={{ marginTop: 16 }}>
               No items in this list. Add leads from the Leads page.

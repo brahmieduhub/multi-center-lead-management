@@ -1,0 +1,2193 @@
+{
+  "version": "1.0.0",
+  "generatedAt": "2026-05-08T15:53:44.841Z",
+  "routes": [
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\admin\\sql\\queries\\route.ts",
+      "apiPath": "/api/admin/sql/queries",
+      "endpoints": [
+        {
+          "method": "GET",
+          "summary": "List Sql",
+          "description": "List Sql",
+          "auth": "admin_only",
+          "pathParams": [],
+          "queryParams": [
+            {
+              "name": "id",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by id",
+              "queryKey": "id"
+            }
+          ],
+          "bodyParams": [],
+          "responseKeys": [
+            "ok"
+          ],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            403,
+            404,
+            500
+          ],
+          "tags": [
+            "Admin"
+          ]
+        },
+        {
+          "method": "POST",
+          "summary": "Create Sql",
+          "description": "Create Sql",
+          "auth": "admin_only",
+          "pathParams": [],
+          "queryParams": [
+            {
+              "name": "id",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by id",
+              "queryKey": "id"
+            }
+          ],
+          "bodyParams": [],
+          "responseKeys": [
+            "ok"
+          ],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            403,
+            404,
+            500
+          ],
+          "tags": [
+            "Admin"
+          ]
+        },
+        {
+          "method": "DELETE",
+          "summary": "Delete Sql",
+          "description": "Delete Sql",
+          "auth": "admin_only",
+          "pathParams": [],
+          "queryParams": [
+            {
+              "name": "id",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by id",
+              "queryKey": "id"
+            }
+          ],
+          "bodyParams": [],
+          "responseKeys": [
+            "ok"
+          ],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            403,
+            404,
+            500
+          ],
+          "tags": [
+            "Admin"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\admin\\sql\\route.ts",
+      "apiPath": "/api/admin/sql",
+      "endpoints": [
+        {
+          "method": "POST",
+          "summary": "Create Sql",
+          "description": "Create Sql",
+          "auth": "admin_only",
+          "pathParams": [],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            403,
+            500
+          ],
+          "tags": [
+            "Admin"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\admin\\users\\update-email\\route.ts",
+      "apiPath": "/api/admin/users/update-email",
+      "endpoints": [
+        {
+          "method": "POST",
+          "summary": "Create Users",
+          "description": "Create Users",
+          "auth": "admin_only",
+          "pathParams": [],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            403,
+            404,
+            500
+          ],
+          "tags": [
+            "Admin"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\auth\\login\\route.ts",
+      "apiPath": "/api/auth/login",
+      "endpoints": [
+        {
+          "method": "POST",
+          "summary": "Debug info",
+          "description": "Debug info",
+          "auth": "authenticated",
+          "pathParams": [],
+          "queryParams": [],
+          "bodyParams": [
+            {
+              "name": "email",
+              "location": "body",
+              "type": "string",
+              "required": true,
+              "description": "Email"
+            },
+            {
+              "name": "password",
+              "location": "body",
+              "type": "string",
+              "required": true,
+              "description": "Password"
+            }
+          ],
+          "responseKeys": [],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            500
+          ],
+          "tags": [
+            "Auth"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\auth\\logout\\route.ts",
+      "apiPath": "/api/auth/logout",
+      "endpoints": [
+        {
+          "method": "POST",
+          "summary": "Create Logout",
+          "description": "Create Logout",
+          "auth": "public",
+          "pathParams": [],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [
+            "ok"
+          ],
+          "statusCodes": [
+            200
+          ],
+          "tags": [
+            "Auth"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\auth\\me\\route.ts",
+      "apiPath": "/api/auth/me",
+      "endpoints": [
+        {
+          "method": "GET",
+          "summary": "List Me",
+          "description": "List Me",
+          "auth": "authenticated",
+          "pathParams": [],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [],
+          "statusCodes": [
+            200,
+            401
+          ],
+          "tags": [
+            "Auth"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\branches\\route.ts",
+      "apiPath": "/api/branches",
+      "endpoints": [
+        {
+          "method": "GET",
+          "summary": "Super admins see all branches, everyone else sees only their assigned branches",
+          "description": "Super admins see all branches, everyone else sees only their assigned branches",
+          "auth": "super_admin_only",
+          "pathParams": [],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [
+            "currentBranch"
+          ],
+          "statusCodes": [
+            200,
+            201,
+            400,
+            401,
+            403,
+            409,
+            500
+          ],
+          "tags": [
+            "Branches"
+          ]
+        },
+        {
+          "method": "POST",
+          "summary": "Super admins see all branches, everyone else sees only their assigned branches",
+          "description": "Super admins see all branches, everyone else sees only their assigned branches",
+          "auth": "super_admin_only",
+          "pathParams": [],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [
+            "currentBranch"
+          ],
+          "statusCodes": [
+            200,
+            201,
+            400,
+            401,
+            403,
+            409,
+            500
+          ],
+          "tags": [
+            "Branches"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\branches\\switch\\route.ts",
+      "apiPath": "/api/branches/switch",
+      "endpoints": [
+        {
+          "method": "POST",
+          "summary": "Create Switch",
+          "description": "Create Switch",
+          "auth": "authenticated",
+          "pathParams": [],
+          "queryParams": [],
+          "bodyParams": [
+            {
+              "name": "branchId",
+              "location": "body",
+              "type": "string",
+              "required": false,
+              "description": "BranchId"
+            }
+          ],
+          "responseKeys": [
+            "success"
+          ],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            500
+          ],
+          "tags": [
+            "Branches"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\branches\\[id]\\route.ts",
+      "apiPath": "/api/branches/{id}",
+      "endpoints": [
+        {
+          "method": "GET",
+          "summary": "Get {id} by ID",
+          "description": "Get {id} by ID",
+          "auth": "super_admin_only",
+          "pathParams": [
+            {
+              "name": "id",
+              "location": "path",
+              "type": "number",
+              "required": true,
+              "description": "Id of the Branche"
+            }
+          ],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [
+            "ok"
+          ],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            403,
+            404,
+            409,
+            500
+          ],
+          "tags": [
+            "Branches"
+          ]
+        },
+        {
+          "method": "PUT",
+          "summary": "Update {id} by ID",
+          "description": "Update {id} by ID",
+          "auth": "super_admin_only",
+          "pathParams": [
+            {
+              "name": "id",
+              "location": "path",
+              "type": "number",
+              "required": true,
+              "description": "Id of the Branche"
+            }
+          ],
+          "queryParams": [],
+          "bodyParams": [
+            {
+              "name": "name",
+              "location": "body",
+              "type": "string",
+              "required": true,
+              "description": "Name"
+            },
+            {
+              "name": "code",
+              "location": "body",
+              "type": "string",
+              "required": false,
+              "description": "Code"
+            }
+          ],
+          "responseKeys": [
+            "ok"
+          ],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            403,
+            404,
+            409,
+            500
+          ],
+          "tags": [
+            "Branches"
+          ]
+        },
+        {
+          "method": "DELETE",
+          "summary": "Delete {id} by ID",
+          "description": "Delete {id} by ID",
+          "auth": "super_admin_only",
+          "pathParams": [
+            {
+              "name": "id",
+              "location": "path",
+              "type": "number",
+              "required": true,
+              "description": "Id of the Branche"
+            }
+          ],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [
+            "ok"
+          ],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            403,
+            404,
+            409,
+            500
+          ],
+          "tags": [
+            "Branches"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\call-lists\\route.ts",
+      "apiPath": "/api/call-lists",
+      "endpoints": [
+        {
+          "method": "GET",
+          "summary": "Get all branches the user has access to",
+          "description": "Get all branches the user has access to",
+          "auth": "admin_only",
+          "pathParams": [],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [],
+          "statusCodes": [
+            200,
+            201,
+            400,
+            401,
+            403,
+            404,
+            500
+          ],
+          "tags": [
+            "Call-lists"
+          ]
+        },
+        {
+          "method": "POST",
+          "summary": "Get all branches the user has access to",
+          "description": "Get all branches the user has access to",
+          "auth": "admin_only",
+          "pathParams": [],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [],
+          "statusCodes": [
+            200,
+            201,
+            400,
+            401,
+            403,
+            404,
+            500
+          ],
+          "tags": [
+            "Call-lists"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\call-lists\\[id]\\items\\route.ts",
+      "apiPath": "/api/call-lists/{id}/items",
+      "endpoints": [
+        {
+          "method": "POST",
+          "summary": "Staff can only modify their own lists",
+          "description": "Staff can only modify their own lists",
+          "auth": "admin_only",
+          "pathParams": [
+            {
+              "name": "id",
+              "location": "path",
+              "type": "number",
+              "required": true,
+              "description": "Id of the Call-list"
+            }
+          ],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [
+            "success"
+          ],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            403,
+            404
+          ],
+          "tags": [
+            "Call-lists"
+          ]
+        },
+        {
+          "method": "PUT",
+          "summary": "Staff can only modify their own lists",
+          "description": "Staff can only modify their own lists",
+          "auth": "admin_only",
+          "pathParams": [
+            {
+              "name": "id",
+              "location": "path",
+              "type": "number",
+              "required": true,
+              "description": "Id of the Call-list"
+            }
+          ],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [
+            "success"
+          ],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            403,
+            404
+          ],
+          "tags": [
+            "Call-lists"
+          ]
+        },
+        {
+          "method": "DELETE",
+          "summary": "Staff can only modify their own lists",
+          "description": "Staff can only modify their own lists",
+          "auth": "admin_only",
+          "pathParams": [
+            {
+              "name": "id",
+              "location": "path",
+              "type": "number",
+              "required": true,
+              "description": "Id of the Call-list"
+            }
+          ],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [
+            "success"
+          ],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            403,
+            404
+          ],
+          "tags": [
+            "Call-lists"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\call-lists\\[id]\\route.ts",
+      "apiPath": "/api/call-lists/{id}",
+      "endpoints": [
+        {
+          "method": "GET",
+          "summary": "Staff can only access their own lists",
+          "description": "Staff can only access their own lists",
+          "auth": "admin_only",
+          "pathParams": [
+            {
+              "name": "id",
+              "location": "path",
+              "type": "number",
+              "required": true,
+              "description": "Id of the Call-list"
+            }
+          ],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [
+            "success"
+          ],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            403,
+            404
+          ],
+          "tags": [
+            "Call-lists"
+          ]
+        },
+        {
+          "method": "PUT",
+          "summary": "Staff can only access their own lists",
+          "description": "Staff can only access their own lists",
+          "auth": "admin_only",
+          "pathParams": [
+            {
+              "name": "id",
+              "location": "path",
+              "type": "number",
+              "required": true,
+              "description": "Id of the Call-list"
+            }
+          ],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [
+            "success"
+          ],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            403,
+            404
+          ],
+          "tags": [
+            "Call-lists"
+          ]
+        },
+        {
+          "method": "DELETE",
+          "summary": "Staff can only access their own lists",
+          "description": "Staff can only access their own lists",
+          "auth": "admin_only",
+          "pathParams": [
+            {
+              "name": "id",
+              "location": "path",
+              "type": "number",
+              "required": true,
+              "description": "Id of the Call-list"
+            }
+          ],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [
+            "success"
+          ],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            403,
+            404
+          ],
+          "tags": [
+            "Call-lists"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\dashboard\\route.ts",
+      "apiPath": "/api/dashboard",
+      "endpoints": [
+        {
+          "method": "GET",
+          "summary": "List Resource",
+          "description": "List Resource",
+          "auth": "authenticated",
+          "pathParams": [],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [],
+          "statusCodes": [
+            200,
+            401
+          ],
+          "tags": [
+            "Dashboard"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\debug\\db-env\\route.ts",
+      "apiPath": "/api/debug/db-env",
+      "endpoints": [
+        {
+          "method": "GET",
+          "summary": "Get all environment variable keys that might be related to database",
+          "description": "Get all environment variable keys that might be related to database",
+          "auth": "public",
+          "pathParams": [],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [
+            "totalEnvVars",
+            "nodeEnv",
+            "vercelEnv"
+          ],
+          "statusCodes": [
+            200
+          ],
+          "tags": [
+            "Debug"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\debug\\env-all\\route.ts",
+      "apiPath": "/api/debug/env-all",
+      "endpoints": [
+        {
+          "method": "GET",
+          "summary": "⚠️ WARNING: THIS ENDPOINT EXPOSES ALL ENVIRONMENT VARIABLES INCLUDING SECRETS!",
+          "description": "⚠️ WARNING: THIS ENDPOINT EXPOSES ALL ENVIRONMENT VARIABLES INCLUDING SECRETS!",
+          "auth": "public",
+          "pathParams": [],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [],
+          "statusCodes": [
+            200
+          ],
+          "tags": [
+            "Debug"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\leads\\assign\\route.ts",
+      "apiPath": "/api/leads/assign",
+      "endpoints": [
+        {
+          "method": "POST",
+          "summary": "Create Assign",
+          "description": "Create Assign",
+          "auth": "admin_only",
+          "pathParams": [],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [
+            "ok"
+          ],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            403
+          ],
+          "tags": [
+            "Leads"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\leads\\assignments\\route.ts",
+      "apiPath": "/api/leads/assignments",
+      "endpoints": [
+        {
+          "method": "POST",
+          "summary": "Get user's accessible branches for filtering",
+          "description": "Get user's accessible branches for filtering",
+          "auth": "admin_only",
+          "pathParams": [],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [
+            "totalLeads",
+            "assigned",
+            "perCounselor",
+            "count"
+          ],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            403
+          ],
+          "tags": [
+            "Leads"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\leads\\cleanup\\route.ts",
+      "apiPath": "/api/leads/cleanup",
+      "endpoints": [
+        {
+          "method": "POST",
+          "summary": "Create Cleanup",
+          "description": "Create Cleanup",
+          "auth": "admin_only",
+          "pathParams": [],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [
+            "ok"
+          ],
+          "statusCodes": [
+            200,
+            401,
+            403,
+            500
+          ],
+          "tags": [
+            "Leads"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\leads\\import\\route.ts",
+      "apiPath": "/api/leads/import",
+      "endpoints": [
+        {
+          "method": "POST",
+          "summary": "Validate branch selection",
+          "description": "Validate branch selection",
+          "auth": "admin_only",
+          "pathParams": [],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            403
+          ],
+          "tags": [
+            "Leads"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\leads\\next\\route.ts",
+      "apiPath": "/api/leads/next",
+      "endpoints": [
+        {
+          "method": "GET",
+          "summary": "Check if user has an active call list",
+          "description": "Check if user has an active call list",
+          "auth": "staff_only",
+          "pathParams": [],
+          "queryParams": [
+            {
+              "name": "currentId",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by currentId",
+              "queryKey": "currentId"
+            }
+          ],
+          "bodyParams": [],
+          "responseKeys": [],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            403
+          ],
+          "tags": [
+            "Leads"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\leads\\route.ts",
+      "apiPath": "/api/leads",
+      "endpoints": [
+        {
+          "method": "GET",
+          "summary": "\"unassigned\" means explicitly unassigned leads (assignedUserId = null)",
+          "description": "\"unassigned\" means explicitly unassigned leads (assignedUserId = null)",
+          "auth": "admin_only",
+          "pathParams": [],
+          "queryParams": [
+            {
+              "name": "schoolId",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by schoolId",
+              "queryKey": "schoolId"
+            },
+            {
+              "name": "status",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by status",
+              "queryKey": "status"
+            },
+            {
+              "name": "followupDate",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by followupDate",
+              "queryKey": "followupDate"
+            },
+            {
+              "name": "callFilter",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by callFilter",
+              "queryKey": "callFilter"
+            },
+            {
+              "name": "interestFilter",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by interestFilter",
+              "queryKey": "interestFilter"
+            },
+            {
+              "name": "search",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by search",
+              "queryKey": "search"
+            },
+            {
+              "name": "assignedUserId",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by assignedUserId",
+              "queryKey": "assignedUserId"
+            },
+            {
+              "name": "page",
+              "location": "query",
+              "type": "number",
+              "required": false,
+              "description": "Filter by page",
+              "queryKey": "page"
+            },
+            {
+              "name": "pageSize",
+              "location": "query",
+              "type": "number",
+              "required": false,
+              "description": "Filter by pageSize",
+              "queryKey": "pageSize"
+            },
+            {
+              "name": "sort",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by sort",
+              "queryKey": "sort"
+            }
+          ],
+          "bodyParams": [],
+          "responseKeys": [
+            "total",
+            "storage",
+            "databaseInfo"
+          ],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            403
+          ],
+          "tags": [
+            "Leads"
+          ]
+        },
+        {
+          "method": "POST",
+          "summary": "\"unassigned\" means explicitly unassigned leads (assignedUserId = null)",
+          "description": "\"unassigned\" means explicitly unassigned leads (assignedUserId = null)",
+          "auth": "admin_only",
+          "pathParams": [],
+          "queryParams": [
+            {
+              "name": "schoolId",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by schoolId",
+              "queryKey": "schoolId"
+            },
+            {
+              "name": "status",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by status",
+              "queryKey": "status"
+            },
+            {
+              "name": "followupDate",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by followupDate",
+              "queryKey": "followupDate"
+            },
+            {
+              "name": "callFilter",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by callFilter",
+              "queryKey": "callFilter"
+            },
+            {
+              "name": "interestFilter",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by interestFilter",
+              "queryKey": "interestFilter"
+            },
+            {
+              "name": "search",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by search",
+              "queryKey": "search"
+            },
+            {
+              "name": "assignedUserId",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by assignedUserId",
+              "queryKey": "assignedUserId"
+            },
+            {
+              "name": "page",
+              "location": "query",
+              "type": "number",
+              "required": false,
+              "description": "Filter by page",
+              "queryKey": "page"
+            },
+            {
+              "name": "pageSize",
+              "location": "query",
+              "type": "number",
+              "required": false,
+              "description": "Filter by pageSize",
+              "queryKey": "pageSize"
+            },
+            {
+              "name": "sort",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by sort",
+              "queryKey": "sort"
+            }
+          ],
+          "bodyParams": [],
+          "responseKeys": [
+            "total",
+            "storage",
+            "databaseInfo"
+          ],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            403
+          ],
+          "tags": [
+            "Leads"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\leads\\stats\\route.ts",
+      "apiPath": "/api/leads/stats",
+      "endpoints": [
+        {
+          "method": "GET",
+          "summary": "List Stats",
+          "description": "List Stats",
+          "auth": "admin_only",
+          "pathParams": [],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [],
+          "statusCodes": [
+            200,
+            401,
+            403
+          ],
+          "tags": [
+            "Leads"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\leads\\[id]\\interactions\\route.ts",
+      "apiPath": "/api/leads/{id}/interactions",
+      "endpoints": [
+        {
+          "method": "GET",
+          "summary": "Get {id} by ID",
+          "description": "Get {id} by ID",
+          "auth": "admin_only",
+          "pathParams": [
+            {
+              "name": "id",
+              "location": "path",
+              "type": "number",
+              "required": true,
+              "description": "Id of the Lead"
+            }
+          ],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            403,
+            404
+          ],
+          "tags": [
+            "Leads"
+          ]
+        },
+        {
+          "method": "POST",
+          "summary": "Create {id}",
+          "description": "Create {id}",
+          "auth": "admin_only",
+          "pathParams": [
+            {
+              "name": "id",
+              "location": "path",
+              "type": "number",
+              "required": true,
+              "description": "Id of the Lead"
+            }
+          ],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            403,
+            404
+          ],
+          "tags": [
+            "Leads"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\leads\\[id]\\route.ts",
+      "apiPath": "/api/leads/{id}",
+      "endpoints": [
+        {
+          "method": "GET",
+          "summary": "Get {id} by ID",
+          "description": "Get {id} by ID",
+          "auth": "admin_only",
+          "pathParams": [
+            {
+              "name": "id",
+              "location": "path",
+              "type": "number",
+              "required": true,
+              "description": "Id of the Lead"
+            }
+          ],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [
+            "ok"
+          ],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            403,
+            404
+          ],
+          "tags": [
+            "Leads"
+          ]
+        },
+        {
+          "method": "PUT",
+          "summary": "Update {id} by ID",
+          "description": "Update {id} by ID",
+          "auth": "admin_only",
+          "pathParams": [
+            {
+              "name": "id",
+              "location": "path",
+              "type": "number",
+              "required": true,
+              "description": "Id of the Lead"
+            }
+          ],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [
+            "ok"
+          ],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            403,
+            404
+          ],
+          "tags": [
+            "Leads"
+          ]
+        },
+        {
+          "method": "DELETE",
+          "summary": "Delete {id} by ID",
+          "description": "Delete {id} by ID",
+          "auth": "admin_only",
+          "pathParams": [
+            {
+              "name": "id",
+              "location": "path",
+              "type": "number",
+              "required": true,
+              "description": "Id of the Lead"
+            }
+          ],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [
+            "ok"
+          ],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            403,
+            404
+          ],
+          "tags": [
+            "Leads"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\next-best-action\\route.ts",
+      "apiPath": "/api/next-best-action",
+      "endpoints": [
+        {
+          "method": "POST",
+          "summary": "api.groq.com/openai/v1/chat/completions\", {",
+          "description": "api.groq.com/openai/v1/chat/completions\", {",
+          "auth": "public",
+          "pathParams": [],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [],
+          "statusCodes": [
+            200,
+            400,
+            500,
+            502
+          ],
+          "tags": [
+            "Next-best-action"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\profile\\route.ts",
+      "apiPath": "/api/profile",
+      "endpoints": [
+        {
+          "method": "GET",
+          "summary": "List Resource",
+          "description": "List Resource",
+          "auth": "authenticated",
+          "pathParams": [],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            404,
+            500
+          ],
+          "tags": [
+            "Profile"
+          ]
+        },
+        {
+          "method": "PUT",
+          "summary": "Update Resource",
+          "description": "Update Resource",
+          "auth": "authenticated",
+          "pathParams": [],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            404,
+            500
+          ],
+          "tags": [
+            "Profile"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\reports\\delayed-followups\\detail\\route.ts",
+      "apiPath": "/api/reports/delayed-followups/detail",
+      "endpoints": [
+        {
+          "method": "GET",
+          "summary": "List Delayed-followups",
+          "description": "List Delayed-followups",
+          "auth": "admin_only",
+          "pathParams": [],
+          "queryParams": [
+            {
+              "name": "staffId",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by staffId",
+              "queryKey": "staffId"
+            },
+            {
+              "name": "schoolId",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by schoolId",
+              "queryKey": "schoolId"
+            },
+            {
+              "name": "minDaysOverdue",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by minDaysOverdue",
+              "queryKey": "minDaysOverdue"
+            },
+            {
+              "name": "maxDaysOverdue",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by maxDaysOverdue",
+              "queryKey": "maxDaysOverdue"
+            }
+          ],
+          "bodyParams": [],
+          "responseKeys": [],
+          "statusCodes": [
+            200,
+            401,
+            403,
+            500
+          ],
+          "tags": [
+            "Reports"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\reports\\delayed-followups\\summary\\route.ts",
+      "apiPath": "/api/reports/delayed-followups/summary",
+      "endpoints": [
+        {
+          "method": "GET",
+          "summary": "List Delayed-followups",
+          "description": "List Delayed-followups",
+          "auth": "admin_only",
+          "pathParams": [],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [],
+          "statusCodes": [
+            200,
+            401,
+            403,
+            500
+          ],
+          "tags": [
+            "Reports"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\reports\\eod\\raw\\route.ts",
+      "apiPath": "/api/reports/eod/raw",
+      "endpoints": [
+        {
+          "method": "GET",
+          "summary": "List Eod",
+          "description": "List Eod",
+          "auth": "admin_only",
+          "pathParams": [],
+          "queryParams": [
+            {
+              "name": "date",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by date",
+              "queryKey": "date"
+            },
+            {
+              "name": "schoolId",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by schoolId",
+              "queryKey": "schoolId"
+            },
+            {
+              "name": "userId",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by userId",
+              "queryKey": "userId"
+            },
+            {
+              "name": "timeZone",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by timeZone",
+              "queryKey": "timeZone"
+            }
+          ],
+          "bodyParams": [],
+          "responseKeys": [],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            403
+          ],
+          "tags": [
+            "Reports"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\reports\\eod\\route.ts",
+      "apiPath": "/api/reports/eod",
+      "endpoints": [
+        {
+          "method": "GET",
+          "summary": "List Eod",
+          "description": "List Eod",
+          "auth": "admin_only",
+          "pathParams": [],
+          "queryParams": [
+            {
+              "name": "date",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by date",
+              "queryKey": "date"
+            },
+            {
+              "name": "schoolId",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by schoolId",
+              "queryKey": "schoolId"
+            },
+            {
+              "name": "userId",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by userId",
+              "queryKey": "userId"
+            },
+            {
+              "name": "timeZone",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by timeZone",
+              "queryKey": "timeZone"
+            }
+          ],
+          "bodyParams": [],
+          "responseKeys": [],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            403
+          ],
+          "tags": [
+            "Reports"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\reports\\leads\\route.ts",
+      "apiPath": "/api/reports/leads",
+      "endpoints": [
+        {
+          "method": "GET",
+          "summary": "Get all leads using existing listLeads function",
+          "description": "Get all leads using existing listLeads function",
+          "auth": "authenticated",
+          "pathParams": [],
+          "queryParams": [
+            {
+              "name": "schoolId",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by schoolId",
+              "queryKey": "schoolId"
+            },
+            {
+              "name": "status",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by status",
+              "queryKey": "status"
+            },
+            {
+              "name": "interestLevel",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by interestLevel",
+              "queryKey": "interestLevel"
+            },
+            {
+              "name": "callLevel",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by callLevel",
+              "queryKey": "callLevel"
+            },
+            {
+              "name": "assignedUserId",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by assignedUserId",
+              "queryKey": "assignedUserId"
+            },
+            {
+              "name": "dateFrom",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by dateFrom",
+              "queryKey": "dateFrom"
+            },
+            {
+              "name": "dateTo",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by dateTo",
+              "queryKey": "dateTo"
+            },
+            {
+              "name": "hasFollowup",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by hasFollowup",
+              "queryKey": "hasFollowup"
+            }
+          ],
+          "bodyParams": [],
+          "responseKeys": [],
+          "statusCodes": [
+            200,
+            401,
+            500
+          ],
+          "tags": [
+            "Reports"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\reports\\staff-summary\\route.ts",
+      "apiPath": "/api/reports/staff-summary",
+      "endpoints": [
+        {
+          "method": "GET",
+          "summary": "List Staff-summary",
+          "description": "List Staff-summary",
+          "auth": "admin_only",
+          "pathParams": [],
+          "queryParams": [
+            {
+              "name": "date",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by date",
+              "queryKey": "date"
+            },
+            {
+              "name": "assignedDate",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by assignedDate",
+              "queryKey": "assignedDate"
+            },
+            {
+              "name": "schoolId",
+              "location": "query",
+              "type": "number",
+              "required": false,
+              "description": "Filter by schoolId",
+              "queryKey": "schoolId"
+            },
+            {
+              "name": "userId",
+              "location": "query",
+              "type": "number",
+              "required": false,
+              "description": "Filter by userId",
+              "queryKey": "userId"
+            },
+            {
+              "name": "timeZone",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by timeZone",
+              "queryKey": "timeZone"
+            }
+          ],
+          "bodyParams": [],
+          "responseKeys": [],
+          "statusCodes": [
+            200,
+            401,
+            403
+          ],
+          "tags": [
+            "Reports"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\schools\\route.ts",
+      "apiPath": "/api/schools",
+      "endpoints": [
+        {
+          "method": "GET",
+          "summary": "Get all branches the user has access to",
+          "description": "Get all branches the user has access to",
+          "auth": "admin_only",
+          "pathParams": [],
+          "queryParams": [
+            {
+              "name": "assignedTo",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by assignedTo",
+              "queryKey": "assignedTo"
+            }
+          ],
+          "bodyParams": [],
+          "responseKeys": [],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            403
+          ],
+          "tags": [
+            "Schools"
+          ]
+        },
+        {
+          "method": "POST",
+          "summary": "Get all branches the user has access to",
+          "description": "Get all branches the user has access to",
+          "auth": "admin_only",
+          "pathParams": [],
+          "queryParams": [
+            {
+              "name": "assignedTo",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by assignedTo",
+              "queryKey": "assignedTo"
+            }
+          ],
+          "bodyParams": [
+            {
+              "name": "name",
+              "location": "body",
+              "type": "string",
+              "required": true,
+              "description": "Name"
+            }
+          ],
+          "responseKeys": [],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            403
+          ],
+          "tags": [
+            "Schools"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\seed\\clear\\route.ts",
+      "apiPath": "/api/seed/clear",
+      "endpoints": [
+        {
+          "method": "POST",
+          "summary": "Create Clear",
+          "description": "Create Clear",
+          "auth": "public",
+          "pathParams": [],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [
+            "ok"
+          ],
+          "statusCodes": [
+            200,
+            403,
+            500
+          ],
+          "tags": [
+            "Seed"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\seed\\migrate-branches\\route.ts",
+      "apiPath": "/api/seed/migrate-branches",
+      "endpoints": [
+        {
+          "method": "POST",
+          "summary": "Step 1: Create branches table",
+          "description": "Step 1: Create branches table",
+          "auth": "public",
+          "pathParams": [],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [
+            "success",
+            "message"
+          ],
+          "statusCodes": [
+            200,
+            400,
+            500
+          ],
+          "tags": [
+            "Seed"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\seed\\route.ts",
+      "apiPath": "/api/seed",
+      "endpoints": [
+        {
+          "method": "POST",
+          "summary": "── Branches ────────────────────────────────────────────────────────────────",
+          "description": "── Branches ────────────────────────────────────────────────────────────────",
+          "auth": "public",
+          "pathParams": [],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [],
+          "statusCodes": [
+            200,
+            400,
+            403,
+            404,
+            500
+          ],
+          "tags": [
+            "Seed"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\setup\\route.ts",
+      "apiPath": "/api/setup",
+      "endpoints": [
+        {
+          "method": "GET",
+          "summary": "⚠️ TEMPORARY SETUP ENDPOINT - DELETE AFTER FIRST USE!",
+          "description": "⚠️ TEMPORARY SETUP ENDPOINT - DELETE AFTER FIRST USE!",
+          "auth": "public",
+          "pathParams": [],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [
+            "error"
+          ],
+          "statusCodes": [
+            200,
+            400,
+            500
+          ],
+          "tags": [
+            "Setup"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\users\\route.ts",
+      "apiPath": "/api/users",
+      "endpoints": [
+        {
+          "method": "GET",
+          "summary": "Determine branch filter based on user role",
+          "description": "Determine branch filter based on user role",
+          "auth": "admin_only",
+          "pathParams": [],
+          "queryParams": [
+            {
+              "name": "name",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by name",
+              "queryKey": "name"
+            },
+            {
+              "name": "role",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by role",
+              "queryKey": "role"
+            },
+            {
+              "name": "createdFrom",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by createdFrom",
+              "queryKey": "createdFrom"
+            },
+            {
+              "name": "createdTo",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by createdTo",
+              "queryKey": "createdTo"
+            }
+          ],
+          "bodyParams": [],
+          "responseKeys": [],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            403
+          ],
+          "tags": [
+            "Users"
+          ]
+        },
+        {
+          "method": "POST",
+          "summary": "Determine branch filter based on user role",
+          "description": "Determine branch filter based on user role",
+          "auth": "admin_only",
+          "pathParams": [],
+          "queryParams": [
+            {
+              "name": "name",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by name",
+              "queryKey": "name"
+            },
+            {
+              "name": "role",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by role",
+              "queryKey": "role"
+            },
+            {
+              "name": "createdFrom",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by createdFrom",
+              "queryKey": "createdFrom"
+            },
+            {
+              "name": "createdTo",
+              "location": "query",
+              "type": "string",
+              "required": false,
+              "description": "Filter by createdTo",
+              "queryKey": "createdTo"
+            }
+          ],
+          "bodyParams": [
+            {
+              "name": "branchIds",
+              "location": "body",
+              "type": "string",
+              "required": false,
+              "description": "BranchIds"
+            }
+          ],
+          "responseKeys": [],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            403
+          ],
+          "tags": [
+            "Users"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\users\\[id]\\branches\\route.ts",
+      "apiPath": "/api/users/{id}/branches",
+      "endpoints": [
+        {
+          "method": "GET",
+          "summary": "Get {id} by ID",
+          "description": "Get {id} by ID",
+          "auth": "authenticated",
+          "pathParams": [
+            {
+              "name": "id",
+              "location": "path",
+              "type": "number",
+              "required": true,
+              "description": "Id of the User"
+            }
+          ],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [
+            "success"
+          ],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            403,
+            500
+          ],
+          "tags": [
+            "Users"
+          ]
+        },
+        {
+          "method": "POST",
+          "summary": "Create {id}",
+          "description": "Create {id}",
+          "auth": "authenticated",
+          "pathParams": [
+            {
+              "name": "id",
+              "location": "path",
+              "type": "number",
+              "required": true,
+              "description": "Id of the User"
+            }
+          ],
+          "queryParams": [],
+          "bodyParams": [
+            {
+              "name": "branchIds",
+              "location": "body",
+              "type": "string",
+              "required": false,
+              "description": "BranchIds"
+            }
+          ],
+          "responseKeys": [
+            "success"
+          ],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            403,
+            500
+          ],
+          "tags": [
+            "Users"
+          ]
+        }
+      ]
+    },
+    {
+      "fsPath": "C:\\dev\\vercel-leads\\lead-processing-agent\\app\\api\\users\\[id]\\route.ts",
+      "apiPath": "/api/users/{id}",
+      "endpoints": [
+        {
+          "method": "GET",
+          "summary": "branch_admin can only manage users in their branch",
+          "description": "branch_admin can only manage users in their branch",
+          "auth": "authenticated",
+          "pathParams": [
+            {
+              "name": "id",
+              "location": "path",
+              "type": "number",
+              "required": true,
+              "description": "Id of the User"
+            }
+          ],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [
+            "ok"
+          ],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            403,
+            404
+          ],
+          "tags": [
+            "Users"
+          ]
+        },
+        {
+          "method": "PUT",
+          "summary": "branch_admin can only manage users in their branch",
+          "description": "branch_admin can only manage users in their branch",
+          "auth": "authenticated",
+          "pathParams": [
+            {
+              "name": "id",
+              "location": "path",
+              "type": "number",
+              "required": true,
+              "description": "Id of the User"
+            }
+          ],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [
+            "ok"
+          ],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            403,
+            404
+          ],
+          "tags": [
+            "Users"
+          ]
+        },
+        {
+          "method": "DELETE",
+          "summary": "branch_admin can only manage users in their branch",
+          "description": "branch_admin can only manage users in their branch",
+          "auth": "authenticated",
+          "pathParams": [
+            {
+              "name": "id",
+              "location": "path",
+              "type": "number",
+              "required": true,
+              "description": "Id of the User"
+            }
+          ],
+          "queryParams": [],
+          "bodyParams": [],
+          "responseKeys": [
+            "ok"
+          ],
+          "statusCodes": [
+            200,
+            400,
+            401,
+            403,
+            404
+          ],
+          "tags": [
+            "Users"
+          ]
+        }
+      ]
+    }
+  ]
+}

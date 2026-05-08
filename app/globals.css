@@ -599,6 +599,10 @@ th {
   overflow-x: auto;
 }
 
+.desktop-only {
+  display: block;
+}
+
 .mobile-list {
   display: none;
   gap: 12px;
@@ -633,6 +637,10 @@ th {
 
   .actions {
     flex-wrap: wrap;
+  }
+
+  .desktop-only {
+    display: none;
   }
 
   table {
