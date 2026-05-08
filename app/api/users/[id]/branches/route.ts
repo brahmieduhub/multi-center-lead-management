@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { getUserBranches, setUserBranches } from "@/lib/db";
+import { getAssignedUserBranches, setUserBranches } from "@/lib/db";
 
 type RouteParams = { params: Promise<{ id: string }> };
 
@@ -19,7 +19,7 @@ export const GET = async (request: Request, { params }: RouteParams) => {
   }
 
   try {
-    const branches = await getUserBranches(userId);
+    const branches = await getAssignedUserBranches(userId);
     return NextResponse.json({ data: branches });
   } catch (error: any) {
     return NextResponse.json(

@@ -896,8 +896,50 @@ export const getUserBranches = async (userId: number): Promise<Branch[]> => {
   }));
 };
 
+export const getAssignedUserBranches = async (userId: number): Promise<Branch[]> => {
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    return store.userBranches
+      .filter((item) => item.userId === userId)
+      .map((item) => store.branches.find((branch) => branch.id === item.branchId))
+      .filter((branch): branch is Branch => branch != null)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) return [];
+
+  const result = await pool.query(
+    `
+    SELECT b.id, b.code, b.name, b.created_at
+    FROM branches b
+    JOIN user_branches ub ON ub.branch_id = b.id
+    WHERE ub.user_id = $1
+    ORDER BY b.name
+    `,
+    [userId]
+  );
+
+  return result.rows.map((row) => ({
+    id: row.id,
+    code: row.code,
+    name: row.name,
+    createdAt: row.created_at ? new Date(row.created_at).toISOString() : ""
+  }));
+};
+
 export const setUserBranches = async (userId: number, branchIds: number[]): Promise<void> => {
-  if (!hasPostgres()) return;
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    store.userBranches = store.userBranches.filter((item) => item.userId !== userId);
+    for (const branchId of branchIds) {
+      if (store.branches.some((branch) => branch.id === branchId)) {
+        store.userBranches.push({ userId, branchId });
+      }
+    }
+    return;
+  }
 
   await ensureTable();
   const pool = getPool();

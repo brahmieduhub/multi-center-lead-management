@@ -263,8 +263,7 @@ export default function UserEditPage() {
                         display: 'flex', 
                         alignItems: 'center', 
                         gap: '8px',
-                        cursor: 'pointer',
-                        width:'30px'
+                        cursor: 'pointer'
                       }}>
                         <input
                           type="checkbox"

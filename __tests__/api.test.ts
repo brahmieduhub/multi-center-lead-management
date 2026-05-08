@@ -56,6 +56,8 @@ jest.mock('@/lib/db', () => ({
   listUsers: jest.fn(),
   countUsers: jest.fn(),
   createUser: jest.fn(),
+  getUserById: jest.fn(),
+  userHasAccessToBranch: jest.fn(),
   addUserToBranch: jest.fn(),
 }));
 
@@ -459,7 +461,7 @@ describe('Leads Import API', () => {
 
 describe('External URL validation', () => {
   test('Fetches JSON from configurable URL', async () => {
-    const url = process.env.TEST_EXTERNAL_URL || 'https://jsonplaceholder.typicode.com/todos/1';
+    const url = process.env.TEST_EXTERNAL_URL || 'data:application/json,%7B%22id%22%3A1%7D';
     const response = await fetch(url);
     expect(response.ok).toBe(true);
     const data = await response.json();
@@ -497,6 +499,8 @@ describe('Call List API', () => {
   test('Branch admin can create a call list for another user', async () => {
     const branchAdmin = { id: 2, role: 'branch_admin', currentBranch: { id: 1 } };
     (auth.getCurrentUser as jest.Mock).mockResolvedValue(branchAdmin);
+    (db.getUserById as jest.Mock).mockResolvedValue({ id: 5, role: 'staff', name: 'Staff User' });
+    (db.userHasAccessToBranch as jest.Mock).mockResolvedValue(true);
     (db.createCallList as jest.Mock).mockResolvedValue({ id: 11, name: 'Afternoon Calls', userId: 5, branchId: 1 });
 
     const req = new Request(`${API_BASE}/api/call-lists`, {

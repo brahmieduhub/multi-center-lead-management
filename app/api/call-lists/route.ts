@@ -25,11 +25,15 @@ export const GET = async () => {
     return NextResponse.json({ data: [] });
   }
 
-  // If current branch is set and user has access to it, filter by it too
+  // Staff must be able to see their own call lists across assigned branches,
+  // because the staff UI does not expose branch switching.
   const currentBranchId = user.currentBranch?.id;
-  const effectiveBranchIds = currentBranchId && branchIds.includes(currentBranchId)
-    ? [currentBranchId] // Show only current branch if selected
-    : branchIds; // Otherwise show all accessible branches
+  const effectiveBranchIds =
+    user.role === "staff"
+      ? branchIds
+      : currentBranchId && branchIds.includes(currentBranchId)
+      ? [currentBranchId] // Show only current branch if selected
+      : branchIds; // Otherwise show all accessible branches
 
   // Admin sees all lists in their branches, staff sees only their own
   const lists = await listCallLists(isAdmin ? undefined : user.id, effectiveBranchIds);
