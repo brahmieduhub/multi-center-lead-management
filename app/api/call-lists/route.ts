@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { createCallList, listCallLists, getUserBranches } from "@/lib/db";
+import {
+  createCallList,
+  getUserBranches,
+  getUserById,
+  listCallLists,
+  userHasAccessToBranch
+} from "@/lib/db";
 
 export const GET = async () => {
   const user = await getCurrentUser();
@@ -85,9 +91,32 @@ export const POST = async (request: Request) => {
   }
 
   const isAdmin = user.role === "super_admin" || user.role === "branch_admin";
+  const requestedUserId = userId != null ? Number(userId) : null;
 
-  // Admin can create for any user, staff can only create for themselves
-  const targetUserId = isAdmin && userId ? userId : user.id;
+  if (requestedUserId != null && !Number.isFinite(requestedUserId)) {
+    return NextResponse.json({ error: "Invalid user ID" }, { status: 400 });
+  }
+
+  // Admin can create for a selected user; staff can only create for themselves.
+  const targetUserId = isAdmin && requestedUserId ? requestedUserId : user.id;
+
+  if (isAdmin && targetUserId !== user.id) {
+    const targetUser = await getUserById(targetUserId);
+    if (!targetUser) {
+      return NextResponse.json({ error: "Target user not found" }, { status: 404 });
+    }
+
+    const targetHasAccess =
+      targetUser.role === "super_admin" ||
+      await userHasAccessToBranch(targetUserId, targetBranchId);
+
+    if (!targetHasAccess) {
+      return NextResponse.json(
+        { error: "Target user does not have access to this branch" },
+        { status: 403 }
+      );
+    }
+  }
 
   try {
     const callList = await createCallList({

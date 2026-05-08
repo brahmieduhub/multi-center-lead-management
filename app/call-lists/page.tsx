@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { AuthCard } from "@/app/components/auth-card";
 import { readJson } from "@/app/components/http";
 import { useAuth } from "@/app/components/auth-context";
-import type { CallList, CallListItem } from "@/lib/types";
+import type { CallList, CallListItem, User } from "@/lib/types";
 
 export default function CallListsPage() {
   const auth = useAuth();
@@ -17,7 +17,10 @@ export default function CallListsPage() {
   const [selectedList, setSelectedList] = useState<(CallList & { items?: CallListItem[] }) | null>(null);
   const [nameFilter, setNameFilter] = useState("");
   const [phoneFilter, setPhoneFilter] = useState("");
+  const [users, setUsers] = useState<User[]>([]);
+  const [newListUserId, setNewListUserId] = useState<number | null>(null);
   const activeBranchId = currentUser?.currentBranch?.id ?? null;
+  const isAdmin = currentUser?.role === "super_admin" || currentUser?.role === "branch_admin";
 
   const loadCallLists = async () => {
     if (!currentUser) return;
@@ -35,6 +38,15 @@ export default function CallListsPage() {
     }
   };
 
+  const loadUsers = async () => {
+    if (!isAdmin) return;
+    const response = await fetch("/api/users");
+    if (response.ok) {
+      const payload = await readJson<{ data?: User[] }>(response);
+      setUsers(payload?.data ?? []);
+    }
+  };
+
   const loadCallListDetails = async (id: number) => {
     try {
       const response = await fetch(`/api/call-lists/${id}`);
@@ -48,14 +60,22 @@ export default function CallListsPage() {
 
   const handleCreateList = async () => {
     if (!newListName.trim()) return;
+    if (isAdmin && !newListUserId) {
+      setError("Select a staff owner for the new call list");
+      return;
+    }
     try {
       const response = await fetch("/api/call-lists", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: newListName.trim() })
+        body: JSON.stringify({
+          name: newListName.trim(),
+          ...(isAdmin && newListUserId ? { userId: newListUserId } : {})
+        })
       });
       if (!response.ok) throw new Error("Failed to create call list");
       setNewListName("");
+      setNewListUserId(null);
       await loadCallLists();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unknown error");
@@ -118,6 +138,7 @@ export default function CallListsPage() {
   useEffect(() => {
     if (currentUser) {
       loadCallLists();
+      loadUsers();
     }
   }, [currentUser, activeBranchId]);
 
@@ -126,6 +147,7 @@ export default function CallListsPage() {
 
     const refreshOnFocus = () => {
       loadCallLists();
+      loadUsers();
     };
 
     window.addEventListener("focus", refreshOnFocus);
@@ -159,6 +181,17 @@ export default function CallListsPage() {
             onChange={(e) => setNewListName(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && handleCreateList()}
           />
+          {isAdmin && (
+            <select
+              value={newListUserId ?? ""}
+              onChange={(e) => setNewListUserId(e.target.value ? Number(e.target.value) : null)}
+            >
+              <option value="">Select staff owner</option>
+              {users.filter((user) => user.role === "staff").map((user) => (
+                <option key={user.id} value={user.id}>{user.name}</option>
+              ))}
+            </select>
+          )}
           <button className="primary" onClick={handleCreateList}>
             Create
           </button>

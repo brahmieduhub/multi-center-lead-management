@@ -3601,22 +3601,33 @@ export const createCallList = async (input: CallListInput): Promise<CallList> =>
   if (!pool) {
     throw new Error("Database not configured");
   }
-  const result = await pool.query(
-    `INSERT INTO call_lists (name, user_id, created_by, branch_id) VALUES ($1, $2, $3, $4) RETURNING *`,
-    [input.name, input.userId, input.createdById, input.branchId]
-  );
-  const row = await pool.query(
-    `SELECT cl.*, u.name AS user_name, cb.name AS created_by_name,
-       b.code AS branch_code, b.name AS branch_name,
-       0 AS item_count, 0 AS completed_count
-     FROM call_lists cl
-     LEFT JOIN users u ON u.id = cl.user_id
-     LEFT JOIN users cb ON cb.id = cl.created_by
-     LEFT JOIN branches b ON b.id = cl.branch_id
-     WHERE cl.id = $1`,
-    [result.rows[0].id]
-  );
-  return mapCallListRow(row.rows[0]);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(`UPDATE call_lists SET is_active = false WHERE user_id = $1`, [input.userId]);
+    const result = await client.query(
+      `INSERT INTO call_lists (name, user_id, created_by, branch_id) VALUES ($1, $2, $3, $4) RETURNING *`,
+      [input.name, input.userId, input.createdById, input.branchId]
+    );
+    const row = await client.query(
+      `SELECT cl.*, u.name AS user_name, cb.name AS created_by_name,
+         b.code AS branch_code, b.name AS branch_name,
+         0 AS item_count, 0 AS completed_count
+       FROM call_lists cl
+       LEFT JOIN users u ON u.id = cl.user_id
+       LEFT JOIN users cb ON cb.id = cl.created_by
+       LEFT JOIN branches b ON b.id = cl.branch_id
+      WHERE cl.id = $1`,
+      [result.rows[0].id]
+    );
+    await client.query("COMMIT");
+    return mapCallListRow(row.rows[0]);
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
 };
 
 export const listCallLists = async (userId?: number, branchIds?: number[]): Promise<CallList[]> => {

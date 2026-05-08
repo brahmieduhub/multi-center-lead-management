@@ -44,6 +44,7 @@ export default function LeadsPage() {
   const [callLists, setCallLists] = useState<CallList[]>([]);
   const [selectedCallListId, setSelectedCallListId] = useState<number | null>(null);
   const [newCallListName, setNewCallListName] = useState("");
+  const [callListUserId, setCallListUserId] = useState<number | null>(null);
   const [staffSchools, setStaffSchools] = useState<School[]>([]);
   const [listSort, setListSort] = useState<"followup" | "priority">("followup");
 
@@ -148,6 +149,28 @@ export default function LeadsPage() {
     if (isStaffMobile) setPage(1);
   }, [staffStatusFilter, staffCallFilter, staffInterestFilter, staffSchoolFilter, staffSearch, isStaffMobile]);
 
+  useEffect(() => {
+    if (!isAdmin) {
+      setCallListUserId(null);
+      return;
+    }
+
+    const selectedAssignedIds = selectedLeadIds
+      .map((id) => leads.find((lead) => lead.id === id)?.assignedUserId ?? null)
+      .filter((id): id is number => id != null);
+    const uniqueAssignedIds = Array.from(new Set(selectedAssignedIds));
+    const filteredUserId =
+      filters.assignedUserId && filters.assignedUserId !== "unassigned"
+        ? Number(filters.assignedUserId)
+        : null;
+
+    if (filteredUserId && users.some((user) => user.id === filteredUserId && user.role === "staff")) {
+      setCallListUserId(filteredUserId);
+    } else if (uniqueAssignedIds.length === 1 && users.some((user) => user.id === uniqueAssignedIds[0] && user.role === "staff")) {
+      setCallListUserId(uniqueAssignedIds[0]);
+    }
+  }, [filters.assignedUserId, isAdmin, leads, selectedLeadIds, users]);
+
   const getDateString = (daysFromNow: number) => {
     const date = new Date();
     date.setDate(date.getDate() + daysFromNow);
@@ -198,10 +221,18 @@ export default function LeadsPage() {
     let listId = selectedCallListId;
 
     if (newCallListName.trim()) {
+      if (isAdmin && !callListUserId) {
+        setError("Select a staff owner for the new call list");
+        return;
+      }
+
       const response = await fetch("/api/call-lists", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: newCallListName.trim() })
+        body: JSON.stringify({
+          name: newCallListName.trim(),
+          ...(isAdmin && callListUserId ? { userId: callListUserId } : {})
+        })
       });
       if (!response.ok) { setError("Failed to create call list"); return; }
       const payload = await readJson<{ data?: CallList }>(response);
@@ -222,6 +253,7 @@ export default function LeadsPage() {
     if (!response.ok) { setError("Failed to add leads to call list"); return; }
 
     setNewCallListName("");
+    setCallListUserId(null);
     setSelectedCallListId(null);
     setSelectedLeadIds([]);
     await loadCallLists();
@@ -492,7 +524,7 @@ export default function LeadsPage() {
                     <option value="">-- Select existing list --</option>
                     {callLists.map((list) => (
                       <option key={list.id} value={list.id}>
-                        {list.name} ({list.itemCount ?? 0} items)
+                        {list.name}{list.userName ? ` - ${list.userName}` : ""} ({list.itemCount ?? 0} items)
                       </option>
                     ))}
                   </select>
@@ -503,8 +535,26 @@ export default function LeadsPage() {
                       onChange={(e) => { setNewCallListName(e.target.value); if (e.target.value) setSelectedCallListId(null); }}
                     />
                   </div>
+                  {isAdmin && newCallListName.trim() && (
+                    <div style={{ marginTop: 8 }}>
+                      <select
+                        value={callListUserId ?? ""}
+                        onChange={(e) => setCallListUserId(e.target.value ? Number(e.target.value) : null)}
+                      >
+                        <option value="">Select staff owner</option>
+                        {users.filter((u) => u.role === "staff").map((u) => (
+                          <option key={u.id} value={u.id}>{u.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                   <div className="actions" style={{ marginTop: 10 }}>
-                    <button className="primary" type="button" onClick={() => handleAddToCallList(false)}>
+                    <button
+                      className="primary"
+                      type="button"
+                      onClick={() => handleAddToCallList(false)}
+                      disabled={Boolean(isAdmin && newCallListName.trim() && !callListUserId)}
+                    >
                       Add to list
                     </button>
                     {selectedCallListId && (

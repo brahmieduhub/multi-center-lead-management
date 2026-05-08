@@ -38,8 +38,8 @@ export default function MyCallListPage() {
       const listsPayload = await readJson<{ data?: CallList[] }>(listsResponse);
       const lists = listsPayload?.data ?? [];
       
-      // Find the user's personal list (named after them) or the active one
-      const myList = lists.find(l => l.name === currentUser.name) || lists.find(l => l.isActive) || lists[0];
+      // Prefer the active/recent call list; fall back to legacy personal lists.
+      const myList = lists.find(l => l.isActive) || lists.find(l => l.name === currentUser.name) || lists[0];
       
       if (myList) {
         // Load full details with items
