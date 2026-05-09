@@ -276,17 +276,24 @@ export default function CallListsPage() {
                 </table>
               </div>
             </div>
-            <div className="mobile-list">
+            <div className="call-lists-mobile-list">
               {callLists.map((list) => (
-                <div className="mobile-card" key={list.id}>
-                  <div className="mobile-card-title">{list.name}</div>
+                <div className="call-list-mobile-card" key={list.id}>
                   <div className="mobile-card-row">
-                    <span>{list.completedCount ?? 0} / {list.itemCount ?? 0}</span>
+                    <button
+                      className="call-list-mobile-title"
+                      onClick={() => loadCallListDetails(list.id)}
+                    >
+                      {list.name}
+                    </button>
                     <span className={`status-pill ${list.isActive ? "in-progress" : "new"}`}>
                       {list.isActive ? "Active" : "Inactive"}
                     </span>
                   </div>
-                  <div className="actions" style={{ marginTop: 8, flexWrap: "wrap" }}>
+                  <div className="call-list-mobile-progress">
+                    {list.completedCount ?? 0} / {list.itemCount ?? 0} completed
+                  </div>
+                  <div className="actions call-list-mobile-actions">
                     <button className="chip light" onClick={() => loadCallListDetails(list.id)}>
                       View
                     </button>
