@@ -626,6 +626,39 @@ th {
   font-size: 13px;
 }
 
+.call-lists-mobile-list {
+  display: none;
+  gap: 12px;
+}
+
+.call-list-mobile-card {
+  background: #f8fafc;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  padding: 12px;
+}
+
+.call-list-mobile-title {
+  background: transparent;
+  border-radius: 0;
+  color: #111827;
+  font-size: 15px;
+  font-weight: 700;
+  padding: 0;
+  text-align: left;
+}
+
+.call-list-mobile-progress {
+  color: #6b7280;
+  font-size: 13px;
+  margin-top: 8px;
+}
+
+.call-list-mobile-actions {
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
 @media (max-width: 720px) {
   .page-content {
     padding: 20px 16px 48px;
@@ -648,6 +681,10 @@ th {
   }
 
   .mobile-list {
+    display: grid;
+  }
+
+  .call-lists-mobile-list {
     display: grid;
   }
 
