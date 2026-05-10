@@ -19,7 +19,7 @@ export default function MyCallListPage() {
   const [phoneFilter, setPhoneFilter] = useState("");
   const [schoolFilter, setSchoolFilter] = useState("");
   const [schools, setSchools] = useState<School[]>([]);
-  const [selectedListId, setSelectedListId] = useState("");
+  const [selectedListId, setSelectedListId] = useState(() => localStorage.getItem("selectedCallListId") || "");
   const activeBranchId = currentUser?.currentBranch?.id ?? null;
 
   const loadSchools = async () => {
@@ -74,6 +74,7 @@ export default function MyCallListPage() {
 
   const handleSelectCallList = async (listId: string) => {
     setSelectedListId(listId);
+    localStorage.setItem("selectedCallListId", listId);
     setCallList(null);
     setNameFilter("");
     setPhoneFilter("");
