@@ -14,6 +14,7 @@
     "test:all": "jest --detectOpenHandles --forceExit",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
+    "test:next-best-action": "jest --detectOpenHandles --forceExit __tests__/next-best-action.test.ts",
     "api:metadata": "npx tsx scripts/api-metadata.ts",
     "api:openapi": "npx tsx scripts/api-metadata.ts && npx tsx scripts/generate-openapi.ts"
   },
@@ -43,6 +44,7 @@
     "jest": "^30.3.0",
     "ts-jest": "^29.4.9",
     "tsx": "^4.21.0",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "@google-cloud/vertexai": "^0.1.0"
   }
 }

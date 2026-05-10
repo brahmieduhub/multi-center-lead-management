@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSchoolById, getSchoolByName } from "@/lib/db";
+import { getGenerativeModel } from "@/lib/vertex-ai";
 
 type NextBestActionRequest = {
   notes: string;
@@ -96,10 +97,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "All fields are required." }, { status: 400 });
     }
 
-    const apiKey = process.env.GROQ_API_KEY;
-    if (!apiKey) {
-      return NextResponse.json({ error: "Missing GROQ_API_KEY environment variable." }, { status: 500 });
-    }
+
 
     const schoolRecord = Number.isFinite(school_id)
       ? await getSchoolById(school_id)
@@ -153,31 +151,12 @@ ${interactions_summary || "No previous interactions."}`;
     });
     console.log("[next-best-action] prompt_preview", prompt.slice(0, 2000));
 
-    const groqResponse = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`
-      },
-      body: JSON.stringify({
-        model: "openai/gpt-oss-20b",
-        messages: [{ role: "user", content: prompt }],
-        temperature: 0.2
-      })
-    });
+    const generativeModel = await getGenerativeModel("gemini-pro"); // Using gemini-pro model
+    const result = await generativeModel.generateContent({ contents: [{ role: "user", parts: [{ text: prompt }] }] });
+    const content = result.response.candidates?.[0]?.content?.parts?.[0]?.text;
 
-    if (!groqResponse.ok) {
-      const errorText = await groqResponse.text();
-      return NextResponse.json(
-        { error: `Groq API error: ${groqResponse.status} ${errorText}` },
-        { status: 502 }
-      );
-    }
-
-    const data = await groqResponse.json();
-    const content = data?.choices?.[0]?.message?.content;
     if (!isNonEmptyString(content)) {
-      return NextResponse.json({ error: "Invalid response from Groq." }, { status: 502 });
+      return NextResponse.json({ error: "Invalid response from Vertex AI." }, { status: 502 });
     }
 
     let parsed: unknown;
