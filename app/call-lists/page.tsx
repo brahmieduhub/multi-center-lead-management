@@ -159,7 +159,7 @@ export default function CallListsPage() {
   }
 
   return (
-    <div className="grid" style={{ gap: 24 }}>
+    <div className="grid mobile-staff" style={{ gap: 24 }}>
       <div className="actions spread">
         <div>
           <h1 className="page-title">Call Lists</h1>

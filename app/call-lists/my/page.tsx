@@ -95,7 +95,7 @@ export default function MyCallListPage() {
 
     const firstPending = callList.items?.find((item) => item.status === "pending");
     if (firstPending) {
-      window.location.href = `/leads/${firstPending.leadId}`;
+      window.location.href = `/leads/${firstPending.leadId}?fromCallList=true&callListId=${callList.id}`;
     } else {
       alert("No pending items in this list");
     }
@@ -138,7 +138,7 @@ export default function MyCallListPage() {
   });
 
   return (
-    <div className="grid" style={{ gap: 24 }}>
+    <div className="grid mobile-staff" style={{ gap: 24 }}>
       <div className="actions spread">
         <div>
           <h1 className="page-title">My Call List</h1>
@@ -308,7 +308,7 @@ export default function MyCallListPage() {
                       </div>
                     </div>
                     <div className="mobile-lead-row">
-                      <Link className="chip" href={`/leads/${item.leadId}`}>
+                      <Link className="chip" href={`/leads/${item.leadId}?fromCallList=true&callListId=${callList.id}`}>
                         Open
                       </Link>
                       {item.leadPhone && (

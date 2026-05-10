@@ -1,7 +1,8 @@
+
 "use client";
 
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AuthCard } from "@/app/components/auth-card";
 import { readJson } from "@/app/components/http";
@@ -14,7 +15,8 @@ import type {
   LeadInput,
   LeadStatus,
   School,
-  User
+  User,
+  CallListItem
 } from "@/lib/types";
 
 const statusOptions: LeadStatus[] = ["new", "in progress", "closed", "admitted"];
@@ -35,6 +37,9 @@ export default function LeadDetailPage() {
   const router = useRouter();
   const leadIdParam = Array.isArray(params.id) ? params.id[0] : params.id;
   const leadId = leadIdParam ? Number.parseInt(leadIdParam, 10) : null;
+  const searchParams = useSearchParams();
+  const fromCallList = searchParams.get("fromCallList") === "true";
+  const callListId = searchParams.get("callListId");
 
   const auth = useAuth();
   const { currentUser } = auth;
@@ -72,6 +77,7 @@ export default function LeadDetailPage() {
   const [nbaLoading, setNbaLoading] = useState(false);
   const [nbaError, setNbaError] = useState<string | null>(null);
   const [nbaResult, setNbaResult] = useState<NextBestActionResult | null>(null);
+  const [callListItem, setCallListItem] = useState<CallListItem | null>(null);
 
   const buildCallNotes = () => {
     if (!callLevel) {
@@ -221,7 +227,18 @@ export default function LeadDetailPage() {
     loadUsers();
     loadSchools();
     loadInteractions();
-  }, [currentUser, leadId]);
+
+    if (callListId) {
+      const loadCallListItem = async () => {
+        const response = await fetch(`/api/call-lists/${callListId}/items/${leadId}`);
+        if (response.ok) {
+          const payload = await readJson<{ data?: CallListItem }>(response);
+          setCallListItem(payload?.data ?? null);
+        }
+      };
+      loadCallListItem();
+    }
+  }, [currentUser, leadId, callListId]);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -342,16 +359,31 @@ export default function LeadDetailPage() {
       setNotInterestedRemarks("");
       setCallFreeNotes("");
       await loadInteractions();
-      if (isStaffMobile) {
+
+      if (callListId && leadId) {
+        await fetch(`/api/call-lists/${callListId}/items/${leadId}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: "done" }),
+        });
+      }
+
+      // Logic for Save & Next
+      if (isStaffMobile || fromCallList) { // Apply to mobile staff OR if coming from a call list
         const response = await fetch(`/api/leads/next?currentId=${leadId}`);
         if (response.ok) {
           const payload = await readJson<{ data?: Lead | null }>(response);
           if (payload?.data?.id) {
-            router.push(`/leads/${payload.data.id}`);
+            router.push(`/leads/${payload.data.id}?fromCallList=${fromCallList}&callListId=${callListId}`);
+            return;
+          } else if (fromCallList && callListId) {
+            // Call list exhausted, redirect to My Call List page with a message
+            alert("You have completed all leads in this call list!");
+            router.push(`/call-lists/my?callListId=${callListId}`);
             return;
           }
         }
-        router.push("/leads");
+        router.push("/leads"); // Default fallback if no next lead and not from call list or call list is exhausted but no callListId
       }
     } catch (err) {
       setInteractionError(
@@ -457,9 +489,15 @@ export default function LeadDetailPage() {
           <p className="page-subtitle">Lead ID: {leadId}</p>
         </div>
         <div className="actions">
-          <Link className="chip" href="/leads">
-            Back to Leads
-          </Link>
+          {fromCallList && callListId ? (
+            <Link className="chip" href={`/call-lists/my?callListId=${callListId}`}>
+              Back to Call List
+            </Link>
+          ) : (
+            <Link className="chip" href="/leads">
+              Back to Leads
+            </Link>
+          )}
           <Link className="chip" href="/leads">
             Dashboard
           </Link>
@@ -482,6 +520,13 @@ export default function LeadDetailPage() {
         <>
           {form ? (
             <div className="card">
+              {callListItem && (
+                <div className="card soft" style={{ marginBottom: 16 }}>
+                  <p className="muted" style={{ margin: 0 }}>
+                    Call List Status: <span className={`status-pill ${callListItem.status === 'done' ? 'closed' : 'new'}`}>{callListItem.status}</span>
+                  </p>
+                </div>
+              )}
               <div className="lead-hero">
                 <div className="lead-avatar">
                   {form?.name?.slice(0, 2).toUpperCase() ?? "LD"}

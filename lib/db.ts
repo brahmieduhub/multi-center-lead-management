@@ -671,8 +671,63 @@ export const getStorageMode = (): StorageMode =>
   hasPostgres() ? "postgres" : "memory";
 
 // ============================================================
-// Branch Management Functions
+// Call List Functions
 // ============================================================
+
+export const getCallListItem = async (callListId: number, leadId: number): Promise<CallListItem | null> => {
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    const item = store.callListItems.find(
+      (item) => item.callListId === callListId && item.leadId === leadId
+    );
+    return item ? { ...item, leadName: undefined, leadPhone: undefined, leadSchoolName: undefined } : null;
+  }
+
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) return null;
+
+  const result = await pool.query(
+    `SELECT cli.*, l.name AS lead_name, l.phone AS lead_phone, s.name AS lead_school_name
+     FROM call_list_items cli
+     LEFT JOIN leads l ON l.id = cli.lead_id
+     LEFT JOIN schools s ON s.id = l.school_id
+     WHERE cli.call_list_id = $1 AND cli.lead_id = $2`,
+    [callListId, leadId]
+  );
+
+  if (result.rows.length === 0) return null;
+
+  return mapCallListItemRow(result.rows[0]);
+};
+
+export const updateCallListItemStatus = async (callListId: number, leadId: number, status: 'pending' | 'done'): Promise<CallListItem | null> => {
+  if (!hasPostgres()) {
+    const store = getMemoryStore();
+    const item = store.callListItems.find(
+      (item) => item.callListId === callListId && item.leadId === leadId
+    );
+    if (!item) return null;
+    item.status = status;
+    if (status === 'done') {
+      item.completedAt = new Date().toISOString();
+    }
+    return getCallListItem(callListId, leadId);
+  }
+
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) return null;
+
+  const result = await pool.query(
+    `UPDATE call_list_items SET status = $1, completed_at = CASE WHEN $1 = 'done' THEN NOW() ELSE NULL END WHERE call_list_id = $2 AND lead_id = $3 RETURNING *`,
+    [status, callListId, leadId]
+  );
+
+  if (result.rows.length === 0) return null;
+
+  return mapCallListItemRow(result.rows[0]);
+};
 
 export const listBranches = async (): Promise<Branch[]> => {
   if (!hasPostgres()) {
