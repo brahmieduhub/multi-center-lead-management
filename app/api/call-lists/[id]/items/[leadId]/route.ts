@@ -1,10 +1,12 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { getCallListItem, updateCallListItemStatus } from "@/lib/db";
 
-type Params = { params: { id: string; leadId: string } };
-
-export const GET = async (request: Request, { params }: Params) => {
+export const GET = async (
+  request: NextRequest,
+  { params: paramsPromise }: { params: Promise<{ id: string; leadId: string }> }
+) => {
+  const params = await paramsPromise;
   const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
@@ -28,7 +30,11 @@ export const GET = async (request: Request, { params }: Params) => {
   return NextResponse.json({ data: item });
 };
 
-export const PUT = async (request: Request, { params }: Params) => {
+export const PUT = async (
+  request: NextRequest,
+  { params: paramsPromise }: { params: Promise<{ id: string; leadId: string }> }
+) => {
+  const params = await paramsPromise;
   const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
