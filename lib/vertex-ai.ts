@@ -1,7 +1,9 @@
 import { VertexAI } from "@google-cloud/vertexai";
 
 const project = process.env.GCP_PROJECT_ID;
-const location = "us-central1"; // You can change this to your preferred location
+const location = process.env.GCP_LOCATION || "us-central1"; // Configure location via GCP_LOCATION env var
+const privateKey = process.env.GCP_PRIVATE_KEY;
+const clientEmail = process.env.GCP_CLIENT_EMAIL;
 
 let vertex_ai: VertexAI | null = null;
 
@@ -11,7 +13,18 @@ export function getVertexAI(): VertexAI {
   }
 
   if (!vertex_ai) {
-    vertex_ai = new VertexAI({ project, location });
+    const authOptions = privateKey && clientEmail ? {
+      credentials: {
+        client_email: clientEmail,
+        private_key: privateKey.replace(/\\n/g, '\n'),
+      }
+    } : undefined;
+
+    vertex_ai = new VertexAI({
+      project,
+      location,
+      googleAuthOptions: authOptions
+    });
   }
   return vertex_ai;
 }

@@ -559,303 +559,339 @@ export default function LeadDetailPage() {
               </p>
             <div className="grid">
               {isAdmin ? (
-                <div className="grid grid-2">
-                  <div>
-                    <label>School</label>
-                    <select
-                      value={form?.schoolId ?? ""}
-                      onChange={(event) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          schoolId: event.target.value
-                            ? Number(event.target.value)
-                            : null
-                        }))
-                      }
-                    >
-                      <option value="">Select school</option>
-                      {schools.map((school) => (
-                        <option key={school.id} value={school.id}>
-                          {school.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label>Name</label>
-                    <input
-                      required
-                      value={form?.name ?? ""}
-                      onChange={(event) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          name: event.target.value
-                        }))
-                      }
-                    />
-                  </div>
-                  <div>
-                    <label>Gender</label>
-                    <select
-                      value={form?.gender ?? ""}
-                      onChange={(event) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          gender: event.target.value
-                            ? (event.target.value as "male" | "female")
-                            : undefined
-                        }))
-                      }
-                    >
-                      <option value="">Select gender</option>
-                      <option value="male">Male</option>
-                      <option value="female">Female</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label>Phone</label>
-                    <input
-                      value={form?.phone ?? ""}
-                      onChange={(event) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          phone: event.target.value
-                        }))
-                      }
-                    />
-                  </div>
-                  <div>
-                    <label>Parent Name</label>
-                    <input
-                      value={form?.parentName ?? ""}
-                      onChange={(event) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          parentName: event.target.value
-                        }))
-                      }
-                    />
-                  </div>
-                  <div>
-                    <label>Status</label>
-                    <select
-                      value={form?.status ?? "new"}
-                      onChange={(event) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          status: event.target.value as LeadStatus
-                        }))
-                      }
-                    >
-                      {statusOptions.map((status) => (
-                        <option key={status} value={status}>
-                          {status.toUpperCase()}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label>Follow-up Date</label>
-                    <input
-                      type="date"
-                      value={form?.followupDate ?? ""}
-                      onChange={(event) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          followupDate: event.target.value
-                        }))
-                      }
-                    />
-                  </div>
-                  <div>
-                    <label>Source of Data</label>
-                    <input
-                      value={form?.sourceOfData ?? ""}
-                      onChange={(event) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          sourceOfData: event.target.value
-                        }))
-                      }
-                    />
-                  </div>
-                  <div>
-                    <label>Assigned to</label>
-                    <select
-                      value={form?.assignedUserId ?? ""}
-                      onChange={(event) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          assignedUserId: event.target.value
-                            ? Number(event.target.value)
-                            : null
-                        }))
-                      }
-                    >
-                      <option value="">Unassigned</option>
-                      {users.map((user) => (
-                        <option key={user.id} value={user.id}>
-                          {user.name} ({user.role})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label>Add new school</label>
-                    <div className="actions">
-                      <input
-                        value={newSchoolName}
-                        onChange={(event) =>
-                          setNewSchoolName(event.target.value)
-                        }
-                        placeholder="New school name"
-                      />
-                      <button
-                        className="secondary"
-                        type="button"
-                        onClick={async () => {
-                          if (!newSchoolName.trim()) {
-                            return;
-                          }
-                          const response = await fetch("/api/schools", {
-                            method: "POST",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({ name: newSchoolName })
-                          });
-                          if (response.ok) {
-                            setNewSchoolName("");
-                            loadSchools();
-                          }
-                        }}
-                      >
-                        Add
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ) : isStaffMobile ? (
-                <div className="grid" style={{ gap: 14 }}>
+                <form onSubmit={handleSubmit} className="grid" style={{ gap: 16 }}>
                   <div className="grid grid-2">
-                    <div className="field-readonly">
-                      <span>School</span>
-                      <strong>
-                        {form?.schoolId
-                          ? schools.find((school) => school.id === form.schoolId)
-                              ?.name ?? "—"
-                          : "—"}
-                      </strong>
+                    <div>
+                      <label>School</label>
+                      <select
+                        value={form?.schoolId ?? ""}
+                        onChange={(event) =>
+                          setForm((prev) => ({
+                            ...prev,
+                            schoolId: event.target.value
+                              ? Number(event.target.value)
+                              : null
+                          }))
+                        }
+                      >
+                        <option value="">Select school</option>
+                        {schools.map((school) => (
+                          <option key={school.id} value={school.id}>
+                            {school.name}
+                          </option>
+                        ))}
+                      </select>
                     </div>
-                    <div className="field-readonly">
-                      <span>Name</span>
-                      <strong>{form?.name ?? "—"}</strong>
+                    <div>
+                      <label>Name</label>
+                      <input
+                        required
+                        value={form?.name ?? ""}
+                        onChange={(event) =>
+                          setForm((prev) => ({
+                            ...prev,
+                            name: event.target.value
+                          }))
+                        }
+                      />
                     </div>
-                    <div className="field-readonly">
-                      <span>Gender</span>
-                      <strong>{form?.gender ?? "—"}</strong>
+                    <div>
+                      <label>Gender</label>
+                      <select
+                        value={form?.gender ?? ""}
+                        onChange={(event) =>
+                          setForm((prev) => ({
+                            ...prev,
+                            gender: event.target.value
+                              ? (event.target.value as "male" | "female")
+                              : undefined
+                          }))
+                        }
+                      >
+                        <option value="">Select gender</option>
+                        <option value="male">Male</option>
+                        <option value="female">Female</option>
+                      </select>
                     </div>
-                    <div className="field-readonly">
-                      <span>Phone</span>
-                      <strong>{form?.phone ?? "—"}</strong>
+                    <div>
+                      <label>Phone</label>
+                      <input
+                        value={form?.phone ?? ""}
+                        onChange={(event) =>
+                          setForm((prev) => ({
+                            ...prev,
+                            phone: event.target.value
+                          }))
+                        }
+                      />
                     </div>
-                    <div className="field-readonly">
-                      <span>Parent Name</span>
-                      <strong>{form?.parentName ?? "—"}</strong>
+                    <div>
+                      <label>Parent Name</label>
+                      <input
+                        value={form?.parentName ?? ""}
+                        onChange={(event) =>
+                          setForm((prev) => ({
+                            ...prev,
+                            parentName: event.target.value
+                          }))
+                        }
+                      />
                     </div>
-                    <div className="field-readonly">
-                      <span>Source</span>
-                      <strong>{form?.sourceOfData ?? "—"}</strong>
+                    <div>
+                      <label>Status</label>
+                      <select
+                        value={form?.status ?? "new"}
+                        onChange={(event) =>
+                          setForm((prev) => ({
+                            ...prev,
+                            status: event.target.value as LeadStatus
+                          }))
+                        }
+                      >
+                        {statusOptions.map((status) => (
+                          <option key={status} value={status}>
+                            {status.toUpperCase()}
+                          </option>
+                        ))}
+                      </select>
                     </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="grid grid-2">
-                  <div className="field-readonly">
-                    <span>School</span>
-                    <strong>
-                      {form?.schoolId
-                        ? schools.find((school) => school.id === form.schoolId)
-                            ?.name ?? "—"
-                        : "—"}
-                    </strong>
-                  </div>
-                  <div className="field-readonly">
-                    <span>Name</span>
-                    <strong>{form?.name ?? "—"}</strong>
-                  </div>
-                  <div className="field-readonly">
-                    <span>Gender</span>
-                    <strong>{form?.gender ?? "—"}</strong>
-                  </div>
-                  <div className="field-readonly">
-                    <span>Phone</span>
-                    <strong>{form?.phone ?? "—"}</strong>
-                  </div>
-                  <div className="field-readonly">
-                    <span>Parent Name</span>
-                    <strong>{form?.parentName ?? "—"}</strong>
-                  </div>
-                  <div className="field-readonly">
-                    <span>Source of Data</span>
-                    <strong>{form?.sourceOfData ?? "—"}</strong>
+                    <div>
+                      <label>Follow-up Date</label>
+                      <input
+                        type="date"
+                        value={form?.followupDate ?? ""}
+                        onChange={(event) =>
+                          setForm((prev) => ({
+                            ...prev,
+                            followupDate: event.target.value
+                          }))
+                        }
+                      />
+                    </div>
+                    <div>
+                      <label>Source of Data</label>
+                      <input
+                        value={form?.sourceOfData ?? ""}
+                        onChange={(event) =>
+                          setForm((prev) => ({
+                            ...prev,
+                            sourceOfData: event.target.value
+                          }))
+                        }
+                      />
+                    </div>
+                    <div>
+                      <label>Assigned to</label>
+                      <select
+                        value={form?.assignedUserId ?? ""}
+                        onChange={(event) =>
+                          setForm((prev) => ({
+                            ...prev,
+                            assignedUserId: event.target.value
+                              ? Number(event.target.value)
+                              : null
+                          }))
+                        }
+                      >
+                        <option value="">Unassigned</option>
+                        {users.map((user) => (
+                          <option key={user.id} value={user.id}>
+                            {user.name} ({user.role})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label>Add new school</label>
+                      <div className="actions">
+                        <input
+                          value={newSchoolName}
+                          onChange={(event) =>
+                            setNewSchoolName(event.target.value)
+                          }
+                          placeholder="New school name"
+                        />
+                        <button
+                          className="secondary"
+                          type="button"
+                          onClick={async () => {
+                            if (!newSchoolName.trim()) {
+                              return;
+                            }
+                            const response = await fetch("/api/schools", {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({ name: newSchoolName })
+                            });
+                            if (response.ok) {
+                              setNewSchoolName("");
+                              loadSchools();
+                            }
+                          }}
+                        >
+                          Add
+                        </button>
+                      </div>
+                    </div>
                   </div>
                   <div>
-                    <label>Status</label>
-                    <select
-                      value={form?.status ?? "new"}
+                    <label>Comments</label>
+                    <textarea
+                      value={form?.comments ?? ""}
                       onChange={(event) =>
                         setForm((prev) => ({
                           ...prev,
-                          status: event.target.value as LeadStatus
-                        }))
-                      }
-                    >
-                      {statusOptions.map((status) => (
-                        <option key={status} value={status}>
-                          {status.toUpperCase()}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label>Follow-up Date</label>
-                    <input
-                      type="date"
-                      value={form?.followupDate ?? ""}
-                      onChange={(event) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          followupDate: event.target.value
+                          comments: event.target.value
                         }))
                       }
                     />
                   </div>
-                </div>
-              )}
-              {!isStaffMobile && (
-                <div>
-                  <label>Comments</label>
-                  <textarea
-                    value={form?.comments ?? ""}
-                    onChange={(event) =>
-                      setForm((prev) => ({
-                        ...prev,
-                        comments: event.target.value
-                      }))
-                    }
-                  />
-                </div>
-              )}
-              {form?.phone && (
-                <div className="actions">
-                  <a href={`tel:${form.phone}`}>
-                    <button className="blue" type="button">
-                      Tap to call
+                  {form?.phone && (
+                    <div className="actions">
+                      <a href={`tel:${form.phone}`}>
+                        <button className="blue" type="button">
+                          Tap to call
+                        </button>
+                      </a>
+                    </div>
+                  )}
+                  {error && <p className="muted">{error}</p>}
+                  <div className="actions" style={{ marginTop: 12 }}>
+                    <button className="primary" type="submit" disabled={loading}>
+                      {loading ? "Saving..." : "Save Lead Details"}
                     </button>
-                  </a>
-                </div>
+                    <button
+                      className="danger"
+                      type="button"
+                      onClick={handleDelete}
+                      style={{ background: "#ef4444", color: "#fff" }}
+                    >
+                      Delete Lead
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <>
+                  {isStaffMobile ? (
+                    <div className="grid" style={{ gap: 14 }}>
+                      <div className="grid grid-2">
+                        <div className="field-readonly">
+                          <span>School</span>
+                          <strong>
+                            {form?.schoolId
+                              ? schools.find((school) => school.id === form.schoolId)
+                                  ?.name ?? "—"
+                              : "—"}
+                          </strong>
+                        </div>
+                        <div className="field-readonly">
+                          <span>Name</span>
+                          <strong>{form?.name ?? "—"}</strong>
+                        </div>
+                        <div className="field-readonly">
+                          <span>Gender</span>
+                          <strong>{form?.gender ?? "—"}</strong>
+                        </div>
+                        <div className="field-readonly">
+                          <span>Phone</span>
+                          <strong>{form?.phone ?? "—"}</strong>
+                        </div>
+                        <div className="field-readonly">
+                          <span>Parent Name</span>
+                          <strong>{form?.parentName ?? "—"}</strong>
+                        </div>
+                        <div className="field-readonly">
+                          <span>Source</span>
+                          <strong>{form?.sourceOfData ?? "—"}</strong>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="grid grid-2">
+                      <div className="field-readonly">
+                        <span>School</span>
+                        <strong>
+                          {form?.schoolId
+                            ? schools.find((school) => school.id === form.schoolId)
+                                ?.name ?? "—"
+                            : "—"}
+                        </strong>
+                      </div>
+                      <div className="field-readonly">
+                        <span>Name</span>
+                        <strong>{form?.name ?? "—"}</strong>
+                      </div>
+                      <div className="field-readonly">
+                        <span>Gender</span>
+                        <strong>{form?.gender ?? "—"}</strong>
+                      </div>
+                      <div className="field-readonly">
+                        <span>Phone</span>
+                        <strong>{form?.phone ?? "—"}</strong>
+                      </div>
+                      <div className="field-readonly">
+                        <span>Parent Name</span>
+                        <strong>{form?.parentName ?? "—"}</strong>
+                      </div>
+                      <div className="field-readonly">
+                        <span>Source of Data</span>
+                        <strong>{form?.sourceOfData ?? "—"}</strong>
+                      </div>
+                      <div>
+                        <label>Status</label>
+                        <select
+                          value={form?.status ?? "new"}
+                          onChange={(event) =>
+                            setForm((prev) => ({
+                              ...prev,
+                              status: event.target.value as LeadStatus
+                            }))
+                          }
+                        >
+                          {statusOptions.map((status) => (
+                            <option key={status} value={status}>
+                              {status.toUpperCase()}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label>Follow-up Date</label>
+                        <input
+                          type="date"
+                          value={form?.followupDate ?? ""}
+                          onChange={(event) =>
+                            setForm((prev) => ({
+                              ...prev,
+                              followupDate: event.target.value
+                            }))
+                          }
+                        />
+                      </div>
+                    </div>
+                  )}
+                  {!isStaffMobile && (
+                    <div>
+                      <label>Comments</label>
+                      <textarea
+                        value={form?.comments ?? ""}
+                        disabled
+                      />
+                    </div>
+                  )}
+                  {form?.phone && (
+                    <div className="actions" style={{ marginTop: 12 }}>
+                      <a href={`tel:${form.phone}`}>
+                        <button className="blue" type="button">
+                          Tap to call
+                        </button>
+                      </a>
+                    </div>
+                  )}
+                  {error && <p className="muted">{error}</p>}
+                </>
               )}
-              {error && <p className="muted">{error}</p>}
-              </div>
+            </div>
             </div>
           ) : (
             <div className="card">

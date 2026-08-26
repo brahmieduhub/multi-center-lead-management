@@ -151,7 +151,7 @@ ${interactions_summary || "No previous interactions."}`;
     });
     console.log("[next-best-action] prompt_preview", prompt.slice(0, 2000));
 
-    const generativeModel = await getGenerativeModel("gemini-pro"); // Using gemini-pro model
+    const generativeModel = await getGenerativeModel("gemini-1.5-flash"); // Using gemini-1.5-flash for cost-efficiency and speed
     const result = await generativeModel.generateContent({ contents: [{ role: "user", parts: [{ text: prompt }] }] });
     const content = result.response.candidates?.[0]?.content?.parts?.[0]?.text;
 

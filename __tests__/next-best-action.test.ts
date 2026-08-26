@@ -74,7 +74,9 @@ describe("Next Best Action API", () => {
       priority: "high",
     });
     expect(mockGenerativeModel.generateContent).toHaveBeenCalledTimes(1);
-    expect(mockGenerativeModel.generateContent).toHaveBeenCalledWith(expect.any(String));
+    expect(mockGenerativeModel.generateContent).toHaveBeenCalledWith({
+      contents: [{ role: "user", parts: [{ text: expect.any(String) }] }]
+    });
   });
 
   test("should return fallback response on invalid Vertex AI response", async () => {
