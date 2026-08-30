@@ -326,20 +326,12 @@ const ensureTable = async () => {
   `);
 
   // Try to make token_hash the primary key (may fail if constraint exists, which is fine)
-  await pool.query(`
-    DO $$
-    BEGIN
-      IF NOT EXISTS (
-        SELECT 1 FROM pg_constraint WHERE conname = 'user_sessions_pkey' AND conkey @> ARRAY[
-          (SELECT attnum FROM pg_attribute WHERE attrelid = 'user_sessions'::regclass AND attname = 'token_hash')
-        ]
-      ) THEN
-        ALTER TABLE user_sessions ADD PRIMARY KEY (token_hash);
-      END IF;
-    EXCEPTION WHEN others THEN
-      NULL;
-    END $$;
-  `);
+  try {
+    await pool.query(`ALTER TABLE user_sessions ADD PRIMARY KEY (token_hash);`);
+  } catch {
+    // Ignore if already primary key or constraint exists
+  }
+
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS leads (
@@ -840,16 +832,27 @@ export const upsertBranch = async (input: { name: string; code?: string }): Prom
     throw new Error(`Database connection failed: ${connErr.message}`);
   }
   const code = input.code?.trim() || input.name.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10) || "BR";
+  const existingResult = await pool.query(
+    `SELECT id, code, name, created_at FROM branches WHERE name = $1`,
+    [input.name.trim()]
+  );
+  if (existingResult.rows.length > 0) {
+    const row = existingResult.rows[0];
+    return {
+      branch: { id: row.id, code: row.code ?? "", name: row.name, createdAt: new Date(row.created_at).toISOString() },
+      created: false,
+    };
+  }
   const result = await pool.query(
     `INSERT INTO branches (name, code) VALUES ($1, $2)
      ON CONFLICT (name) DO UPDATE SET code = COALESCE(EXCLUDED.code, branches.code)
-     RETURNING id, code, name, created_at, (xmax = 0) AS inserted`,
+     RETURNING id, code, name, created_at`,
     [input.name.trim(), code]
   );
   const row = result.rows[0];
   return {
     branch: { id: row.id, code: row.code ?? "", name: row.name, createdAt: new Date(row.created_at).toISOString() },
-    created: row.inserted === true,
+    created: true,
   };
 };
 
