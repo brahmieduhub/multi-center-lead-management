@@ -105,3 +105,61 @@ When connected to this MCP server, LLMs (Gemini / Claude) can answer the followi
 * **How LLM Answers:** Calls `query_leads_custom_sql("SELECT s.name, s.category, s.affordability_segment, count(case when l.status='admitted' then 1 end) as admissions, count(*) as total_leads FROM leads l JOIN schools s ON s.id=l.school_id GROUP BY s.name, s.category, s.affordability_segment ORDER BY admissions DESC")`.
 * **Sample Output:**
   > *"Top feeder schools: **Oakridge International** (52% admission rate, Tier-1 affordability) and **Delhi Public School** (44% admission rate). Recommendation: Prioritize marketing outreach and scholarship seminars at these top 5 feeder institutions."*
+
+---
+
+## 4. Connecting Directly from Google Gemini
+
+### Method 1: Autonomous Node.js / TypeScript Agent
+Run the bundled Gemini Agent script:
+```powershell
+npm run gemini:agent -- "Who are the top 3 improving students and what are their strengths?"
+```
+
+### Method 2: Python Client with `google-genai` & MCP JSON-RPC
+```python
+import json
+import requests
+from google import genai
+from google.genai import types
+
+MCP_URL = "https://leads-358304972161.asia-south1.run.app/api/mcp"
+
+# 1. Fetch active tool definitions from MCP
+tools_res = requests.post(MCP_URL, json={"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}})
+mcp_tools = tools_res.json()["result"]["tools"]
+
+# 2. Convert MCP tools to Gemini function declarations
+function_declarations = [
+    types.FunctionDeclaration(
+        name=t["name"],
+        description=t["description"],
+        parameters=t["inputSchema"]
+    ) for t in mcp_tools
+]
+
+client = genai.Client()
+chat = client.chats.create(
+    model="gemini-1.5-flash",
+    config=types.GenerateContentConfig(tools=[types.Tool(function_declarations=function_declarations)])
+)
+
+# 3. Ask question
+prompt = "Who are our top improving students across the last 3 tests?"
+response = chat.send_message(prompt)
+
+# 4. Handle Function Calling Loop
+if response.function_calls:
+    for call in response.function_calls:
+        # Execute tool via MCP
+        tool_payload = {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": call.name, "arguments": call.args}}
+        tool_res = requests.post(MCP_URL, json=tool_payload).json()
+        tool_output = json.loads(tool_res["result"]["content"][0]["text"])
+
+        # Send tool response back to Gemini
+        final_answer = chat.send_message(
+            types.Part.from_function_response(name=call.name, response={"result": tool_output})
+        )
+        print(final_answer.text)
+```
+
