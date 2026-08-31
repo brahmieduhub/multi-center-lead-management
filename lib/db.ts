@@ -196,15 +196,19 @@ export const getPool = (() => {
   };
 })();
 
+let ensureTablePromise: Promise<void> | null = null;
+
 const ensureTable = async () => {
   if (!hasPostgres()) {
     return;
   }
 
-  const pool = getPool();
-  if (!pool) {
-    throw new Error("ensureTable: getPool returned null");
-  }
+  if (!ensureTablePromise) {
+    ensureTablePromise = (async () => {
+      const pool = getPool();
+      if (!pool) {
+        throw new Error("ensureTable: getPool returned null");
+      }
 
   try {
     // Test connection first
@@ -595,6 +599,13 @@ const ensureTable = async () => {
     )
     ON CONFLICT DO NOTHING;
   `);
+    })().catch((err) => {
+      ensureTablePromise = null;
+      throw err;
+    });
+  }
+
+  return ensureTablePromise;
 };
 
 const mapRow = (row: any): Lead => ({
