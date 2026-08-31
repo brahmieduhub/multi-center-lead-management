@@ -333,3 +333,234 @@ export async function queryLeadsCustomSqlHandler(args: { sql: string }) {
     rows: result.rows
   };
 }
+
+/**
+ * Identify top students showing significant score improvement across tests.
+ */
+export async function getTopImprovingStudentsHandler(args: { branchId?: number; limit?: number }) {
+  const { listStudentAssessments, seedStudentAssessments } = await import("../lib/db");
+  await seedStudentAssessments();
+
+  const allAssessments = await listStudentAssessments({ branchId: args.branchId });
+
+  // Group tests by student
+  const studentMap: Record<string, any[]> = {};
+  for (const a of allAssessments) {
+    if (!studentMap[a.studentName]) {
+      studentMap[a.studentName] = [];
+    }
+    studentMap[a.studentName].push(a);
+  }
+
+  const analysis: any[] = [];
+
+  for (const [studentName, tests] of Object.entries(studentMap)) {
+    if (tests.length < 2) continue;
+
+    // Sort chronologically
+    tests.sort((a, b) => new Date(a.testDate).getTime() - new Date(b.testDate).getTime());
+
+    const firstTest = tests[0];
+    const latestTest = tests[tests.length - 1];
+    const initialPercentage = firstTest.percentage;
+    const finalPercentage = latestTest.percentage;
+    const totalGain = finalPercentage - initialPercentage;
+
+    // Subject gains
+    const subjectGains: Record<string, { initial: number; final: number; gain: number }> = {};
+    const firstSubjects = firstTest.subjectScores || {};
+    const latestSubjects = latestTest.subjectScores || {};
+
+    for (const [sub, data] of Object.entries(latestSubjects)) {
+      const initScore = (firstSubjects as any)[sub]?.score ?? 0;
+      const finScore = (data as any)?.score ?? 0;
+      subjectGains[sub] = {
+        initial: initScore,
+        final: finScore,
+        gain: finScore - initScore
+      };
+    }
+
+    if (totalGain > 0) {
+      analysis.push({
+        student_name: studentName,
+        branch_name: latestTest.branchName || "Main Branch",
+        tests_count: tests.length,
+        initial_score: `${initialPercentage}% (${firstTest.testName})`,
+        latest_score: `${finalPercentage}% (${latestTest.testName})`,
+        total_percentage_gain: `+${totalGain}%`,
+        score_progression: tests.map(t => `${t.testName}: ${t.percentage}%`),
+        subject_level_improvements: subjectGains,
+        key_strengths_developed: latestTest.strengths || []
+      });
+    }
+  }
+
+  // Sort descending by total gain
+  analysis.sort((a, b) => {
+    const gainA = parseFloat(a.total_percentage_gain.replace("+", ""));
+    const gainB = parseFloat(b.total_percentage_gain.replace("+", ""));
+    return gainB - gainA;
+  });
+
+  const limit = args.limit ?? 5;
+  return {
+    total_improvers_identified: analysis.length,
+    top_students: analysis.slice(0, limit)
+  };
+}
+
+/**
+ * Identify students with declining marks, persistent weakness, or test issues.
+ */
+export async function getStrugglingStudentsHandler(args: { branchId?: number; limit?: number }) {
+  const { listStudentAssessments, seedStudentAssessments } = await import("../lib/db");
+  await seedStudentAssessments();
+
+  const allAssessments = await listStudentAssessments({ branchId: args.branchId });
+
+  const studentMap: Record<string, any[]> = {};
+  for (const a of allAssessments) {
+    if (!studentMap[a.studentName]) {
+      studentMap[a.studentName] = [];
+    }
+    studentMap[a.studentName].push(a);
+  }
+
+  const struggling: any[] = [];
+
+  for (const [studentName, tests] of Object.entries(studentMap)) {
+    if (tests.length < 2) continue;
+
+    tests.sort((a, b) => new Date(a.testDate).getTime() - new Date(b.testDate).getTime());
+
+    const firstTest = tests[0];
+    const latestTest = tests[tests.length - 1];
+    const initialPercentage = firstTest.percentage;
+    const finalPercentage = latestTest.percentage;
+    const totalDrop = finalPercentage - initialPercentage;
+
+    // Collect persistent weaknesses
+    const weaknessSet = new Set<string>();
+    tests.forEach(t => (t.weaknesses || []).forEach((w: string) => weaknessSet.add(w)));
+
+    if (totalDrop < 0 || finalPercentage < 55) {
+      struggling.push({
+        student_name: studentName,
+        branch_name: latestTest.branchName || "Main Branch",
+        tests_count: tests.length,
+        initial_score: `${initialPercentage}% (${firstTest.testName})`,
+        latest_score: `${finalPercentage}% (${latestTest.testName})`,
+        score_change: `${totalDrop}%`,
+        score_progression: tests.map(t => `${t.testName}: ${t.percentage}%`),
+        persistent_weak_areas: Array.from(weaknessSet),
+        risk_level: finalPercentage < 50 ? "High Academic Risk" : "Moderate Risk",
+        suggested_intervention: "Immediate faculty 1-on-1 diagnostic review & parent academic counseling"
+      });
+    }
+  }
+
+  // Sort by worst drop first
+  struggling.sort((a, b) => {
+    const dropA = parseFloat(a.score_change);
+    const dropB = parseFloat(b.score_change);
+    return dropA - dropB;
+  });
+
+  const limit = args.limit ?? 5;
+  return {
+    total_struggling_students: struggling.length,
+    students_needing_intervention: struggling.slice(0, limit)
+  };
+}
+
+/**
+ * Generate 360° academic test diagnostic breakdown for a single student.
+ */
+export async function getStudentTestDiagnosticHandler(args: { studentName: string }) {
+  const { listStudentAssessments, seedStudentAssessments } = await import("../lib/db");
+  await seedStudentAssessments();
+
+  const tests = await listStudentAssessments({ studentName: args.studentName });
+  if (tests.length === 0) {
+    throw new Error(`No assessment records found for student: "${args.studentName}"`);
+  }
+
+  tests.sort((a, b) => new Date(a.testDate).getTime() - new Date(b.testDate).getTime());
+
+  // Topic & Subject Trend Mapping
+  const topicHistory: Record<string, number[]> = {};
+  const subjectHistory: Record<string, number[]> = {};
+
+  tests.forEach(test => {
+    const subs = test.subjectScores || {};
+    for (const [subName, subData] of Object.entries(subs)) {
+      const score = (subData as any).score ?? 0;
+      if (!subjectHistory[subName]) subjectHistory[subName] = [];
+      subjectHistory[subName].push(score);
+
+      const topics = (subData as any).topics || {};
+      for (const [topicName, topicScore] of Object.entries(topics)) {
+        if (!topicHistory[topicName]) topicHistory[topicName] = [];
+        topicHistory[topicName].push(Number(topicScore));
+      }
+    }
+  });
+
+  const improvingAreas: { topic: string; progression: string; gain: number }[] = [];
+  const notImprovingAreas: { topic: string; progression: string; drop: number }[] = [];
+  const strongAreas: string[] = [];
+  const weakAreas: string[] = [];
+
+  // Evaluate Topic Trajectories
+  for (const [topic, scores] of Object.entries(topicHistory)) {
+    const firstScore = scores[0];
+    const lastScore = scores[scores.length - 1];
+    const diff = lastScore - firstScore;
+    const progressionStr = scores.join(" -> ");
+
+    if (diff > 0) {
+      improvingAreas.push({ topic, progression: progressionStr, gain: diff });
+    } else if (diff < 0) {
+      notImprovingAreas.push({ topic, progression: progressionStr, drop: Math.abs(diff) });
+    }
+
+    if (lastScore >= 80) {
+      strongAreas.push(`${topic} (${lastScore}%)`);
+    } else if (lastScore < 60) {
+      weakAreas.push(`${topic} (${lastScore}%)`);
+    }
+  }
+
+  improvingAreas.sort((a, b) => b.gain - a.gain);
+  notImprovingAreas.sort((a, b) => b.drop - a.drop);
+
+  const first = tests[0];
+  const latest = tests[tests.length - 1];
+  const overallGain = latest.percentage - first.percentage;
+
+  return {
+    student_name: tests[0].studentName,
+    branch_name: tests[0].branchName || "Main Branch",
+    tests_evaluated: tests.length,
+    overall_performance_summary: {
+      initial_score: `${first.percentage}% (${first.testName})`,
+      latest_score: `${latest.percentage}% (${latest.testName})`,
+      net_trajectory: overallGain >= 0 ? `+${overallGain}% (Upward Improvement)` : `${overallGain}% (Decline)`,
+      test_by_test_breakdown: tests.map(t => ({
+        test_name: t.testName,
+        date: t.testDate,
+        total_percentage: `${t.percentage}%`,
+        subjects: Object.entries(t.subjectScores || {}).map(([s, d]: any) => `${s}: ${d.score}/${d.max || 100}`)
+      }))
+    },
+    strength_areas: strongAreas,
+    weakness_areas: weakAreas,
+    areas_improving: improvingAreas,
+    areas_not_improving_or_declining: notImprovingAreas,
+    academic_counselor_recommendation: overallGain >= 0
+      ? `Student demonstrates commendable discipline in ${improvingAreas.slice(0, 2).map(i => i.topic).join(', ')}. Recommend advanced problem-solving modules for JEE/NEET rank acceleration.`
+      : `Critical attention required in ${notImprovingAreas.slice(0, 2).map(i => i.topic).join(', ')}. Recommend structured concept-revision worksheets and bi-weekly mentor check-ins.`
+  };
+}
+

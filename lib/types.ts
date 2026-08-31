@@ -329,3 +329,28 @@ export type CallListItem = {
   completedAt: string | null;
   createdAt: string;
 };
+
+export type SubjectScore = {
+  score: number;
+  maxScore: number;
+  percentage: number;
+  topics?: Record<string, number>;
+};
+
+export type StudentAssessment = {
+  id: number;
+  studentId?: number | null;
+  studentName: string;
+  branchId?: number | null;
+  branchName?: string | null;
+  testName: string;
+  testDate: string;
+  totalScore: number;
+  maxScore: number;
+  percentage: number;
+  subjectScores: Record<string, SubjectScore>;
+  strengths: string[];
+  weaknesses: string[];
+  createdAt: string;
+};
+

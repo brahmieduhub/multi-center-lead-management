@@ -599,6 +599,24 @@ const ensureTable = async () => {
     )
     ON CONFLICT DO NOTHING;
   `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS student_assessments (
+      id SERIAL PRIMARY KEY,
+      student_id INTEGER REFERENCES leads(id) ON DELETE SET NULL,
+      student_name TEXT NOT NULL,
+      branch_id INTEGER REFERENCES branches(id) ON DELETE SET NULL,
+      test_name TEXT NOT NULL,
+      test_date DATE NOT NULL,
+      total_score NUMERIC NOT NULL,
+      max_score NUMERIC NOT NULL DEFAULT 100,
+      percentage NUMERIC NOT NULL,
+      subject_scores JSONB NOT NULL DEFAULT '{}'::jsonb,
+      strengths TEXT[] DEFAULT '{}',
+      weaknesses TEXT[] DEFAULT '{}',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
     })().catch((err) => {
       ensureTablePromise = null;
       throw err;
@@ -4339,3 +4357,250 @@ export const setActiveCallList = async (userId: number, callListId: number): Pro
   );
   return (result.rowCount ?? 0) > 0;
 };
+
+export const listStudentAssessments = async (options?: {
+  studentName?: string;
+  studentId?: number;
+  branchId?: number;
+}): Promise<any[]> => {
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) return [];
+
+  let query = `
+    SELECT 
+      sa.*,
+      b.name as branch_name
+    FROM student_assessments sa
+    LEFT JOIN branches b ON b.id = sa.branch_id
+    WHERE 1=1
+  `;
+  const params: any[] = [];
+
+  if (options?.studentName) {
+    params.push(`%${options.studentName}%`);
+    query += ` AND sa.student_name ILIKE $${params.length}`;
+  }
+  if (options?.studentId) {
+    params.push(options.studentId);
+    query += ` AND sa.student_id = $${params.length}`;
+  }
+  if (options?.branchId) {
+    params.push(options.branchId);
+    query += ` AND sa.branch_id = $${params.length}`;
+  }
+
+  query += ` ORDER BY sa.student_name ASC, sa.test_date ASC`;
+
+  const result = await pool.query(query, params);
+  return result.rows.map((row) => ({
+    id: Number(row.id),
+    studentId: row.student_id ? Number(row.student_id) : null,
+    studentName: row.student_name,
+    branchId: row.branch_id ? Number(row.branch_id) : null,
+    branchName: row.branch_name,
+    testName: row.test_name,
+    testDate: new Date(row.test_date).toISOString().slice(0, 10),
+    totalScore: Number(row.total_score),
+    maxScore: Number(row.max_score),
+    percentage: Number(row.percentage),
+    subjectScores: typeof row.subject_scores === 'string' ? JSON.parse(row.subject_scores) : row.subject_scores,
+    strengths: Array.isArray(row.strengths) ? row.strengths : [],
+    weaknesses: Array.isArray(row.weaknesses) ? row.weaknesses : [],
+    createdAt: new Date(row.created_at).toISOString()
+  }));
+};
+
+export const createStudentAssessment = async (input: {
+  studentId?: number | null;
+  studentName: string;
+  branchId?: number | null;
+  testName: string;
+  testDate: string;
+  totalScore: number;
+  maxScore?: number;
+  percentage?: number;
+  subjectScores: Record<string, any>;
+  strengths?: string[];
+  weaknesses?: string[];
+}) => {
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) throw new Error("Database not connected");
+
+  const maxScore = input.maxScore ?? 100;
+  const percentage = input.percentage ?? Math.round((input.totalScore / maxScore) * 100);
+
+  const result = await pool.query(
+    `INSERT INTO student_assessments (
+      student_id, student_name, branch_id, test_name, test_date, 
+      total_score, max_score, percentage, subject_scores, strengths, weaknesses
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+    RETURNING *`,
+    [
+      input.studentId ?? null,
+      input.studentName,
+      input.branchId ?? null,
+      input.testName,
+      input.testDate,
+      input.totalScore,
+      maxScore,
+      percentage,
+      JSON.stringify(input.subjectScores),
+      input.strengths ?? [],
+      input.weaknesses ?? []
+    ]
+  );
+  return result.rows[0];
+};
+
+export const seedStudentAssessments = async () => {
+  await ensureTable();
+  const pool = getPool();
+  if (!pool) return;
+
+  const countRes = await pool.query(`SELECT COUNT(*)::int as count FROM student_assessments`);
+  if (countRes.rows[0].count > 0) {
+    return; // Already seeded
+  }
+
+  const branchRes = await pool.query(`SELECT id FROM branches LIMIT 1`);
+  const branchId = branchRes.rows[0]?.id ?? 1;
+
+  // Realistic sample students with 3 progressive tests
+  const students = [
+    // --- TOP IMPROVING STUDENTS ---
+    {
+      name: "Aarav Sharma",
+      tests: [
+        { name: "Test 1 - Diagnostic", date: "2026-06-15", total: 54, max: 100, pct: 54,
+          subjects: { Physics: { score: 50, max: 100, topics: { Mechanics: 55, Optics: 45 } }, Chemistry: { score: 56, max: 100, topics: { Organic: 50, Inorganic: 62 } }, Mathematics: { score: 56, max: 100, topics: { Calculus: 50, Algebra: 62 } } },
+          strengths: ["Algebra"], weaknesses: ["Calculus", "Optics"] },
+        { name: "Test 2 - Midterm Assessment", date: "2026-07-20", total: 72, max: 100, pct: 72,
+          subjects: { Physics: { score: 70, max: 100, topics: { Mechanics: 75, Optics: 65 } }, Chemistry: { score: 74, max: 100, topics: { Organic: 72, Inorganic: 76 } }, Mathematics: { score: 72, max: 100, topics: { Calculus: 70, Algebra: 74 } } },
+          strengths: ["Algebra", "Mechanics"], weaknesses: ["Optics"] },
+        { name: "Test 3 - Final Mock Exam", date: "2026-08-25", total: 91, max: 100, pct: 91,
+          subjects: { Physics: { score: 90, max: 100, topics: { Mechanics: 92, Optics: 88 } }, Chemistry: { score: 92, max: 100, topics: { Organic: 90, Inorganic: 94 } }, Mathematics: { score: 91, max: 100, topics: { Calculus: 90, Algebra: 92 } } },
+          strengths: ["Mechanics", "Inorganic Chemistry", "Calculus", "Algebra"], weaknesses: [] }
+      ]
+    },
+    {
+      name: "Sneha Reddy",
+      tests: [
+        { name: "Test 1 - Diagnostic", date: "2026-06-15", total: 58, max: 100, pct: 58,
+          subjects: { Physics: { score: 52, max: 100, topics: { Thermodynamics: 50, Waves: 54 } }, Chemistry: { score: 62, max: 100, topics: { Physical: 60, Organic: 64 } }, Mathematics: { score: 60, max: 100, topics: { Vectors: 60, CoordinateGeometry: 60 } } },
+          strengths: ["Organic Chemistry"], weaknesses: ["Thermodynamics"] },
+        { name: "Test 2 - Midterm Assessment", date: "2026-07-20", total: 76, max: 100, pct: 76,
+          subjects: { Physics: { score: 74, max: 100, topics: { Thermodynamics: 72, Waves: 76 } }, Chemistry: { score: 80, max: 100, topics: { Physical: 78, Organic: 82 } }, Mathematics: { score: 74, max: 100, topics: { Vectors: 75, CoordinateGeometry: 73 } } },
+          strengths: ["Organic Chemistry", "Physical Chemistry"], weaknesses: ["Thermodynamics"] },
+        { name: "Test 3 - Final Mock Exam", date: "2026-08-25", total: 93, max: 100, pct: 93,
+          subjects: { Physics: { score: 92, max: 100, topics: { Thermodynamics: 90, Waves: 94 } }, Chemistry: { score: 96, max: 100, topics: { Physical: 95, Organic: 97 } }, Mathematics: { score: 91, max: 100, topics: { Vectors: 92, CoordinateGeometry: 90 } } },
+          strengths: ["Organic Chemistry", "Waves", "Physical Chemistry"], weaknesses: [] }
+      ]
+    },
+    {
+      name: "Rohan Varma",
+      tests: [
+        { name: "Test 1 - Diagnostic", date: "2026-06-15", total: 48, max: 100, pct: 48,
+          subjects: { Physics: { score: 45, max: 100, topics: { Electromagnetism: 40, Kinematics: 50 } }, Chemistry: { score: 50, max: 100, topics: { PeriodicTable: 55, Thermodynamics: 45 } }, Mathematics: { score: 49, max: 100, topics: { Trigonometry: 45, Probability: 53 } } },
+          strengths: ["Periodic Table"], weaknesses: ["Electromagnetism", "Trigonometry"] },
+        { name: "Test 2 - Midterm Assessment", date: "2026-07-20", total: 68, max: 100, pct: 68,
+          subjects: { Physics: { score: 66, max: 100, topics: { Electromagnetism: 64, Kinematics: 68 } }, Chemistry: { score: 70, max: 100, topics: { PeriodicTable: 75, Thermodynamics: 65 } }, Mathematics: { score: 68, max: 100, topics: { Trigonometry: 65, Probability: 71 } } },
+          strengths: ["Periodic Table", "Probability"], weaknesses: ["Electromagnetism"] },
+        { name: "Test 3 - Final Mock Exam", date: "2026-08-25", total: 85, max: 100, pct: 85,
+          subjects: { Physics: { score: 84, max: 100, topics: { Electromagnetism: 82, Kinematics: 86 } }, Chemistry: { score: 88, max: 100, topics: { PeriodicTable: 90, Thermodynamics: 86 } }, Mathematics: { score: 83, max: 100, topics: { Trigonometry: 80, Probability: 86 } } },
+          strengths: ["Periodic Table", "Kinematics", "Probability"], weaknesses: ["Trigonometry"] }
+      ]
+    },
+    {
+      name: "Pooja Hegde",
+      tests: [
+        { name: "Test 1 - Diagnostic", date: "2026-06-15", total: 60, max: 100, pct: 60,
+          subjects: { Physics: { score: 58, max: 100, topics: { Mechanics: 60, Magnetism: 56 } }, Chemistry: { score: 62, max: 100, topics: { Organic: 60, Inorganic: 64 } }, Mathematics: { score: 60, max: 100, topics: { Calculus: 58, Matrices: 62 } } },
+          strengths: ["Inorganic Chemistry"], weaknesses: ["Magnetism"] },
+        { name: "Test 2 - Midterm Assessment", date: "2026-07-20", total: 75, max: 100, pct: 75,
+          subjects: { Physics: { score: 72, max: 100, topics: { Mechanics: 74, Magnetism: 70 } }, Chemistry: { score: 78, max: 100, topics: { Organic: 76, Inorganic: 80 } }, Mathematics: { score: 75, max: 100, topics: { Calculus: 74, Matrices: 76 } } },
+          strengths: ["Inorganic Chemistry", "Organic Chemistry"], weaknesses: [] },
+        { name: "Test 3 - Final Mock Exam", date: "2026-08-25", total: 89, max: 100, pct: 89,
+          subjects: { Physics: { score: 87, max: 100, topics: { Mechanics: 88, Magnetism: 86 } }, Chemistry: { score: 92, max: 100, topics: { Organic: 90, Inorganic: 94 } }, Mathematics: { score: 88, max: 100, topics: { Calculus: 88, Matrices: 88 } } },
+          strengths: ["Inorganic Chemistry", "Organic Chemistry", "Mechanics"], weaknesses: [] }
+      ]
+    },
+    {
+      name: "Vikram Sengupta",
+      tests: [
+        { name: "Test 1 - Diagnostic", date: "2026-06-15", total: 55, max: 100, pct: 55,
+          subjects: { Physics: { score: 54, max: 100, topics: { CurrentElectricity: 50, Mechanics: 58 } }, Chemistry: { score: 58, max: 100, topics: { ChemicalBonding: 60, Organic: 56 } }, Mathematics: { score: 53, max: 100, topics: { Sequences: 55, Integration: 51 } } },
+          strengths: ["Chemical Bonding"], weaknesses: ["Current Electricity", "Integration"] },
+        { name: "Test 2 - Midterm Assessment", date: "2026-07-20", total: 70, max: 100, pct: 70,
+          subjects: { Physics: { score: 68, max: 100, topics: { CurrentElectricity: 66, Mechanics: 70 } }, Chemistry: { score: 74, max: 100, topics: { ChemicalBonding: 76, Organic: 72 } }, Mathematics: { score: 68, max: 100, topics: { Sequences: 70, Integration: 66 } } },
+          strengths: ["Chemical Bonding", "Mechanics"], weaknesses: ["Integration"] },
+        { name: "Test 3 - Final Mock Exam", date: "2026-08-25", total: 84, max: 100, pct: 84,
+          subjects: { Physics: { score: 83, max: 100, topics: { CurrentElectricity: 82, Mechanics: 84 } }, Chemistry: { score: 88, max: 100, topics: { ChemicalBonding: 90, Organic: 86 } }, Mathematics: { score: 81, max: 100, topics: { Sequences: 84, Integration: 78 } } },
+          strengths: ["Chemical Bonding", "Organic Chemistry", "Sequences"], weaknesses: ["Integration"] }
+      ]
+    },
+
+    // --- STRUGGLING / DECLINING STUDENTS ---
+    {
+      name: "Karan Johar",
+      tests: [
+        { name: "Test 1 - Diagnostic", date: "2026-06-15", total: 78, max: 100, pct: 78,
+          subjects: { Physics: { score: 80, max: 100, topics: { Kinematics: 85, Optics: 75 } }, Chemistry: { score: 82, max: 100, topics: { Polymers: 85, Organic: 79 } }, Mathematics: { score: 72, max: 100, topics: { Matrices: 78, Calculus: 66 } } },
+          strengths: ["Kinematics", "Polymers"], weaknesses: ["Calculus"] },
+        { name: "Test 2 - Midterm Assessment", date: "2026-07-20", total: 64, max: 100, pct: 64,
+          subjects: { Physics: { score: 65, max: 100, topics: { Kinematics: 70, Optics: 60 } }, Chemistry: { score: 68, max: 100, topics: { Polymers: 70, Organic: 66 } }, Mathematics: { score: 59, max: 100, topics: { Matrices: 65, Calculus: 53 } } },
+          strengths: ["Polymers"], weaknesses: ["Calculus", "Optics"] },
+        { name: "Test 3 - Final Mock Exam", date: "2026-08-25", total: 51, max: 100, pct: 51,
+          subjects: { Physics: { score: 52, max: 100, topics: { Kinematics: 55, Optics: 49 } }, Chemistry: { score: 55, max: 100, topics: { Polymers: 58, Organic: 52 } }, Mathematics: { score: 46, max: 100, topics: { Matrices: 50, Calculus: 42 } } },
+          strengths: [], weaknesses: ["Calculus", "Optics", "Organic Chemistry"] }
+      ]
+    },
+    {
+      name: "Meera Nair",
+      tests: [
+        { name: "Test 1 - Diagnostic", date: "2026-06-15", total: 74, max: 100, pct: 74,
+          subjects: { Physics: { score: 72, max: 100, topics: { ModernPhysics: 76, Waves: 68 } }, Chemistry: { score: 78, max: 100, topics: { Electrochemistry: 80, Biomolecules: 76 } }, Mathematics: { score: 72, max: 100, topics: { Trigonometry: 75, Sets: 69 } } },
+          strengths: ["Electrochemistry"], weaknesses: ["Waves"] },
+        { name: "Test 2 - Midterm Assessment", date: "2026-07-20", total: 61, max: 100, pct: 61,
+          subjects: { Physics: { score: 58, max: 100, topics: { ModernPhysics: 62, Waves: 54 } }, Chemistry: { score: 66, max: 100, topics: { Electrochemistry: 70, Biomolecules: 62 } }, Mathematics: { score: 59, max: 100, topics: { Trigonometry: 62, Sets: 56 } } },
+          strengths: ["Electrochemistry"], weaknesses: ["Waves", "Sets"] },
+        { name: "Test 3 - Final Mock Exam", date: "2026-08-25", total: 49, max: 100, pct: 49,
+          subjects: { Physics: { score: 48, max: 100, topics: { ModernPhysics: 50, Waves: 46 } }, Chemistry: { score: 52, max: 100, topics: { Electrochemistry: 55, Biomolecules: 49 } }, Mathematics: { score: 47, max: 100, topics: { Trigonometry: 48, Sets: 46 } } },
+          strengths: [], weaknesses: ["Waves", "Biomolecules", "Sets"] }
+      ]
+    },
+    {
+      name: "Deepak Chawla",
+      tests: [
+        { name: "Test 1 - Diagnostic", date: "2026-06-15", total: 69, max: 100, pct: 69,
+          subjects: { Physics: { score: 70, max: 100, topics: { Mechanics: 72, Gravitation: 68 } }, Chemistry: { score: 71, max: 100, topics: { Equilibrium: 72, Solutions: 70 } }, Mathematics: { score: 66, max: 100, topics: { ConicSections: 65, Functions: 67 } } },
+          strengths: ["Mechanics"], weaknesses: ["Conic Sections"] },
+        { name: "Test 2 - Midterm Assessment", date: "2026-07-20", total: 58, max: 100, pct: 58,
+          subjects: { Physics: { score: 58, max: 100, topics: { Mechanics: 60, Gravitation: 56 } }, Chemistry: { score: 60, max: 100, topics: { Equilibrium: 62, Solutions: 58 } }, Mathematics: { score: 56, max: 100, topics: { ConicSections: 52, Functions: 60 } } },
+          strengths: ["Equilibrium"], weaknesses: ["Conic Sections", "Gravitation"] },
+        { name: "Test 3 - Final Mock Exam", date: "2026-08-25", total: 47, max: 100, pct: 47,
+          subjects: { Physics: { score: 46, max: 100, topics: { Mechanics: 48, Gravitation: 44 } }, Chemistry: { score: 50, max: 100, topics: { Equilibrium: 52, Solutions: 48 } }, Mathematics: { score: 45, max: 100, topics: { ConicSections: 40, Functions: 50 } } },
+          strengths: [], weaknesses: ["Conic Sections", "Gravitation", "Solutions"] }
+      ]
+    }
+  ];
+
+  for (const s of students) {
+    for (const t of s.tests) {
+      await createStudentAssessment({
+        studentName: s.name,
+        branchId,
+        testName: t.name,
+        testDate: t.date,
+        totalScore: t.total,
+        maxScore: t.max,
+        percentage: t.pct,
+        subjectScores: t.subjects,
+        strengths: t.strengths,
+        weaknesses: t.weaknesses
+      });
+    }
+  }
+};
+

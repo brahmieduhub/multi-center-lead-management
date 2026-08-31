@@ -153,7 +153,78 @@ server.tool(
   }
 );
 
-// Tool 7: query_leads_custom_sql
+// Tool 7: get_top_improving_students
+server.tool(
+  "get_top_improving_students",
+  "Identify top 5 students showing significant score improvement and upward trajectory across the last 3 tests with subject breakdown",
+  {
+    branchId: z.number().optional().describe("Optional branch ID to filter by center"),
+    limit: z.number().optional().default(5).describe("Number of top students to return (default 5)")
+  },
+  async (args) => {
+    try {
+      const { getTopImprovingStudentsHandler } = await import("./tools");
+      const result = await getTopImprovingStudentsHandler(args);
+      return {
+        content: [{ type: "text", text: JSON.stringify(result, null, 2) }]
+      };
+    } catch (error: any) {
+      return {
+        isError: true,
+        content: [{ type: "text", text: `Error getting top improving students: ${error.message}` }]
+      };
+    }
+  }
+);
+
+// Tool 8: get_struggling_students
+server.tool(
+  "get_struggling_students",
+  "Identify students experiencing score declines, persistent weak areas, or issues across the last 3 tests requiring remedial intervention",
+  {
+    branchId: z.number().optional().describe("Optional branch ID to filter by center"),
+    limit: z.number().optional().default(5).describe("Number of students to return (default 5)")
+  },
+  async (args) => {
+    try {
+      const { getStrugglingStudentsHandler } = await import("./tools");
+      const result = await getStrugglingStudentsHandler(args);
+      return {
+        content: [{ type: "text", text: JSON.stringify(result, null, 2) }]
+      };
+    } catch (error: any) {
+      return {
+        isError: true,
+        content: [{ type: "text", text: `Error getting struggling students: ${error.message}` }]
+      };
+    }
+  }
+);
+
+// Tool 9: get_student_test_diagnostic
+server.tool(
+  "get_student_test_diagnostic",
+  "Generate comprehensive 360° academic performance diagnostic for a single student across last 3 tests (strengths, weaknesses, improving areas, declining/stagnant areas, and action plan)",
+  {
+    studentName: z.string().describe("Full or partial name of the student")
+  },
+  async (args) => {
+    try {
+      const { getStudentTestDiagnosticHandler } = await import("./tools");
+      const result = await getStudentTestDiagnosticHandler(args);
+      return {
+        content: [{ type: "text", text: JSON.stringify(result, null, 2) }]
+      };
+    } catch (error: any) {
+      return {
+        isError: true,
+        content: [{ type: "text", text: `Error generating student test diagnostic: ${error.message}` }]
+      };
+    }
+  }
+);
+
+// Tool 10: query_leads_custom_sql
 server.tool(
   "query_leads_custom_sql",
   "Execute safe, read-only SQL SELECT queries against CockroachDB for custom data analysis, cohort discovery, and metric computation",

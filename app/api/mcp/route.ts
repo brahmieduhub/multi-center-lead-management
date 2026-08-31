@@ -6,7 +6,10 @@ import {
   getBranchAnalyticsHandler,
   getDelayedFollowupsHandler,
   analyzeLeadNbaHandler,
-  queryLeadsCustomSqlHandler
+  queryLeadsCustomSqlHandler,
+  getTopImprovingStudentsHandler,
+  getStrugglingStudentsHandler,
+  getStudentTestDiagnosticHandler
 } from "@/mcp-server/tools";
 
 export const dynamic = "force-dynamic";
@@ -81,6 +84,39 @@ const MCP_TOOLS = [
     }
   },
   {
+    name: "get_top_improving_students",
+    description: "Identify top 5 students showing significant score improvement and upward trajectory across the last 3 tests with subject breakdown",
+    inputSchema: {
+      type: "object",
+      properties: {
+        branchId: { type: "number", description: "Optional branch ID to filter by center" },
+        limit: { type: "number", description: "Number of top students to return (default 5)" }
+      }
+    }
+  },
+  {
+    name: "get_struggling_students",
+    description: "Identify students experiencing score declines, persistent weak areas, or issues across the last 3 tests requiring remedial intervention",
+    inputSchema: {
+      type: "object",
+      properties: {
+        branchId: { type: "number", description: "Optional branch ID to filter by center" },
+        limit: { type: "number", description: "Number of students to return (default 5)" }
+      }
+    }
+  },
+  {
+    name: "get_student_test_diagnostic",
+    description: "Generate comprehensive 360° academic performance diagnostic for a single student across last 3 tests (strengths, weaknesses, improving areas, declining/stagnant areas, and action plan)",
+    inputSchema: {
+      type: "object",
+      properties: {
+        studentName: { type: "string", description: "Full or partial name of the student" }
+      },
+      required: ["studentName"]
+    }
+  },
+  {
     name: "query_leads_custom_sql",
     description: "Execute safe, read-only SQL SELECT queries against the database for custom cohort discovery, slicing, and reporting",
     inputSchema: {
@@ -108,6 +144,12 @@ async function executeTool(name: string, args: any) {
       return await getDelayedFollowupsHandler(args || {});
     case "analyze_lead_nba":
       return await analyzeLeadNbaHandler(args);
+    case "get_top_improving_students":
+      return await getTopImprovingStudentsHandler(args || {});
+    case "get_struggling_students":
+      return await getStrugglingStudentsHandler(args || {});
+    case "get_student_test_diagnostic":
+      return await getStudentTestDiagnosticHandler(args);
     case "query_leads_custom_sql":
       return await queryLeadsCustomSqlHandler(args);
     default:
