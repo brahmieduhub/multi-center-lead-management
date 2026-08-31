@@ -24,7 +24,7 @@ export function getVertexAI(): VertexAI {
       project,
       location,
       googleAuthOptions: authOptions
-    });
+    } as any);
   }
   return vertex_ai;
 }
