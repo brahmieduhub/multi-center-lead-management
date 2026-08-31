@@ -5,6 +5,7 @@ import AppSidebar from "./AppSidebar";
 import AppTopBar from "./AppTopBar";
 import { useAuth } from "./auth-context";
 import { useIsMobile } from "./use-mobile";
+import AiChatWidget from "./AiChatWidget";
 import type { ReactNode } from "react";
 
 export default function ClientShell({ children }: { children: ReactNode }) {
@@ -36,6 +37,9 @@ export default function ClientShell({ children }: { children: ReactNode }) {
           {children}
         </main>
       </div>
+
+      {/* Global AI Assistant Floating Chatbox */}
+      {auth.currentUser && <AiChatWidget />}
     </div>
   );
 }

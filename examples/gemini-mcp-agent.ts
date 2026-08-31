@@ -80,8 +80,8 @@ async function runGeminiAgent(userPrompt: string) {
   // First turn: Gemini decides whether to call an MCP tool
   const response = await model.generateContent({
     contents,
-    tools: [{ functionDeclarations }] as any
-  });
+    tools: [{ functionDeclarations }]
+  } as any);
 
   const candidate = response.response.candidates?.[0];
   const functionCalls = candidate?.content?.parts?.filter((p: any) => p.functionCall);
@@ -115,8 +115,8 @@ async function runGeminiAgent(userPrompt: string) {
     console.log("\n4. Gemini synthesizing final analytical answer...");
     const finalResponse = await model.generateContent({
       contents,
-      tools: [{ functionDeclarations }] as any
-    });
+      tools: [{ functionDeclarations }]
+    } as any);
 
     const finalText = finalResponse.response.candidates?.[0]?.content?.parts?.[0]?.text;
     console.log("\n================================================================================");

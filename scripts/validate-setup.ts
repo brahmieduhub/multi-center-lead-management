@@ -1,5 +1,5 @@
 import { getPool, hasPostgres, listBranches, getUserByEmail, listLeads, listStudentAssessments } from "../lib/db";
-import { authenticateUser, createPasswordHash, createSessionForUser, getSessionUser, hashToken } from "../lib/auth";
+import { authenticateUser } from "../lib/auth";
 
 const CLOUD_RUN_URL = process.env.CLOUD_RUN_URL || "https://leads-358304972161.asia-south1.run.app";
 
