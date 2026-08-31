@@ -17,7 +17,8 @@
     "test:next-best-action": "jest --detectOpenHandles --forceExit __tests__/next-best-action.test.ts",
     "api:metadata": "npx tsx scripts/api-metadata.ts",
     "api:openapi": "npx tsx scripts/api-metadata.ts && npx tsx scripts/generate-openapi.ts",
-    "mcp": "npx tsx --env-file=.env mcp-server/index.ts"
+    "mcp": "npx tsx --env-file=.env mcp-server/index.ts",
+    "validate:setup": "npx tsx --env-file=.env scripts/validate-setup.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0",
