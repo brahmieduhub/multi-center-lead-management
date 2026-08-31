@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "lead-management": {
+      "command": "npx",
+      "args": [
+        "tsx",
+        "--env-file=.env",
+        "mcp-server/index.ts"
+      ],
+      "env": {
+        "NODE_ENV": "production"
+      }
+    }
+  }
+}
